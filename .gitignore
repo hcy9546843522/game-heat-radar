@@ -1,0 +1,30 @@
+# ---- 运行期数据：含数据库、采集原始快照、调度配置与 API Key ----
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+ai_config.json
+schedule.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.python-version
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- 旧版页面（已被 static/index.html 取代） ----
+index.legacy.html
+
+# ---- 本地环境变量 ----
+.env
+.env.*

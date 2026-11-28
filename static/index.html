@@ -1,0 +1,4278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>游戏热度雷达 · Game Heat Radar</title>
+<style>
+  :root{
+    --bg:#080a0f; --bg2:#0d1117; --card:#111720; --card2:#161d28; --card3:#1c2532;
+    --line:#1f2937; --line2:#2b3648;
+    --txt:#e8eef7; --dim:#8a99ae; --dim2:#5a6779;
+    --up:#2ee6a8; --down:#ff5d73; --warn:#ffb020; --accent:#3b9dff;
+    --douyu:#ff6b35; --huya:#f5a623; --bili:#00a1d6;
+    --pc_online:#3b9dff; --pc_single:#a855f7; --mobile:#f5a623;
+    --mono:"SF Mono",Consolas,"Cascadia Code",Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1000px 520px at 8% -10%, rgba(46,230,168,.07), transparent 62%),
+      radial-gradient(900px 480px at 95% -6%, rgba(59,157,255,.07), transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1600px;margin:0 auto;padding:0 20px 60px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:50;
+    backdrop-filter:blur(14px);
+    background:linear-gradient(180deg, rgba(8,10,15,.94), rgba(8,10,15,.82));
+    border-bottom:1px solid var(--line);
+  }
+  .topbar-in{max-width:1600px;margin:0 auto;padding:11px 20px;
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;flex:none}
+  .logo{width:32px;height:32px;border-radius:9px;flex:none;
+    background:linear-gradient(140deg,var(--up),#0b7d5e 60%,var(--accent));
+    display:grid;place-items:center;font-size:16px;
+    box-shadow:0 0 0 1px rgba(46,230,168,.25),0 8px 20px -10px rgba(46,230,168,.7)}
+  .brand h1{font-size:15px;font-weight:650;letter-spacing:.2px;line-height:1.2}
+  .brand h1 small{display:block;font-size:10px;letter-spacing:1.6px;
+    color:var(--dim2);font-weight:500;text-transform:uppercase;margin-top:1px}
+
+  .statline{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-left:auto}
+  .stat{display:flex;flex-direction:column;line-height:1.25}
+  .stat b{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:-.2px}
+  .stat span{font-size:10px;color:var(--dim2);letter-spacing:.5px}
+
+  .btn{
+    border:1px solid var(--line2);background:var(--card2);color:var(--txt);
+    padding:7px 13px;border-radius:8px;font-size:12.5px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;transition:.15s;font-weight:500;
+  }
+  .btn:hover{background:var(--card3);border-color:#3a4860}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.primary{background:linear-gradient(135deg,#1d8f6d,#157a5c);border-color:#2ee6a855;color:#dcfff5}
+  .btn.primary:hover{background:linear-gradient(135deg,#22a67e,#1a8d6a)}
+  .btn .dot{width:6px;height:6px;border-radius:50%;background:var(--up);
+    box-shadow:0 0 7px var(--up)}
+
+  /* ---------- 选项卡 ---------- */
+  .tabs{max-width:1600px;margin:0 auto;padding:0 20px;display:flex;gap:2px}
+  .tab{
+    padding:11px 18px 10px;font-size:13px;font-weight:550;color:var(--dim);
+    border-bottom:2px solid transparent;transition:.15s;white-space:nowrap;
+  }
+  .tab:hover{color:var(--txt)}
+  .tab.active{color:var(--up);border-bottom-color:var(--up)}
+  /* 未读角标：这一页存在的理由是「今天没空看」也能补上，所以不进门也得
+     知道有新异动。数字 = 上次看过之后新进榜的条数。 */
+  .tab-cnt{display:none;margin-left:5px;padding:0 5px;height:15px;line-height:15px;
+    border-radius:7px;background:#ff5d73;color:#fff;font-family:var(--mono);
+    font-size:9.5px;font-weight:700;vertical-align:1px;letter-spacing:0}
+  .tab-cnt.on{display:inline-block}
+
+  /* ---------- 筛选条 ---------- */
+  .toolbar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:16px 0 12px;
+  }
+  .pills{display:inline-flex;background:var(--card);border:1px solid var(--line);
+    border-radius:9px;padding:3px;gap:2px}
+  .pill{
+    padding:5px 13px;border-radius:6px;font-size:12.5px;color:var(--dim);
+    cursor:pointer;transition:.14s;font-weight:500;white-space:nowrap;
+  }
+  .pill:hover{color:var(--txt)}
+  .pill.active{background:var(--card3);color:var(--up);
+    box-shadow:inset 0 0 0 1px rgba(46,230,168,.22)}
+  .hint{font-size:11.5px;color:var(--dim2);display:flex;align-items:center;gap:5px}
+  .hint b{color:var(--dim);font-family:var(--mono);font-weight:600}
+  /* 页内换窗口/跨度时必须重新取数，但不清屏：只压暗「数据区」表示正在换，
+     toolbar 与卡片标题（含排序 pills）保持明亮 —— 刚点的那颗立刻能看见，
+     否则用户会觉得点了没反应。 */
+  .soft-busy > *:not(.toolbar):not(.card),
+  .soft-busy > .card > :not(.card-head){opacity:.42;transition:opacity .15s}
+
+  /* ---------- 表格 ---------- */
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    overflow:hidden;margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{
+    position:sticky;top:0;z-index:5;
+    background:var(--card2);border-bottom:1px solid var(--line2);
+    padding:9px 12px;text-align:left;font-size:11px;font-weight:600;
+    letter-spacing:.6px;color:var(--dim);text-transform:uppercase;white-space:nowrap;
+  }
+  thead th.sortable{cursor:pointer;user-select:none}
+  thead th.sortable:hover{color:var(--txt)}
+  thead th .arrow{font-size:9px;margin-left:3px;color:var(--up)}
+  tbody tr{border-bottom:1px solid #151c26;transition:background .12s}
+  tbody tr:last-child{border-bottom:none}
+  tbody tr:hover{background:#151d28}
+  tbody td{padding:9px 12px;vertical-align:middle}
+  .rank-cell{display:flex;align-items:center;gap:5px;font-family:var(--mono);
+    font-size:13px;font-weight:600;width:74px}
+  .rank-no{color:var(--dim2);min-width:22px;text-align:right}
+  .top3 .rank-no{color:var(--up)}
+  .delta{font-size:10.5px;font-weight:600;min-width:28px}
+  .delta.up{color:var(--up)}
+  .delta.down{color:var(--down)}
+  .delta.flat{color:var(--dim2)}
+  .delta.new{color:#fff;background:var(--accent);border-radius:4px;
+    padding:1px 4px;font-size:9.5px;letter-spacing:.4px}
+
+  .game-cell{display:flex;flex-direction:column;gap:3px;min-width:150px}
+  .game-name{font-weight:600;font-size:13.5px;color:var(--txt);
+    display:inline-block;max-width:230px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .game-name:hover{color:var(--up);text-decoration:underline;
+    text-decoration-color:rgba(46,230,168,.4);text-underline-offset:2px}
+  .tagrow{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  /* 类型列：主品类 + 双端叠加标签并排。双端不是独立品类（原神仍是手游），
+     所以两个标签同时出现，靠不同色系区分「主品类」与「叠加属性」。 */
+  .typecell{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .tag.dual{color:#6ee7ff;background:#6ee7ff12;border-color:#6ee7ff33}
+  .tag{font-size:9.5px;padding:1px 5px;border-radius:4px;font-weight:600;
+    letter-spacing:.3px;border:1px solid transparent;white-space:nowrap}
+  .tag.pc_online{color:var(--pc_online);background:#3b9dff14;border-color:#3b9dff33}
+  .tag.pc_single{color:var(--pc_single);background:#a855f714;border-color:#a855f733}
+  .tag.mobile{color:var(--mobile);background:#f5a62314;border-color:#f5a62333}
+  .tag.plain{color:var(--dim2);background:#ffffff08;border-color:var(--line2)}
+  .pf{font-size:9.5px;color:var(--dim2);padding:1px 4px;border-radius:3px;
+    border:1px solid #ffffff12}
+  .pf.douyu{color:var(--douyu);border-color:#ff6b3533}
+  .pf.huya{color:var(--huya);border-color:#f5a62333}
+  .pf.bili{color:var(--bili);border-color:#00a1d633}
+
+  .badge{font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:4px;
+    letter-spacing:.3px;white-space:nowrap;display:inline-block}
+  .badge.surge{color:#ff8a4c;background:#ff8a4c18;border:1px solid #ff8a4c40}
+  .badge.newcomer{color:#5ec8ff;background:#5ec8ff18;border:1px solid #5ec8ff40}
+  .badge.breakout{color:#c084fc;background:#c084fc18;border:1px solid #c084fc40}
+  .badge.cooling{color:#ff5d73;background:#ff5d7318;border:1px solid #ff5d7340}
+
+  .spark{display:block}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px}
+  .num.big{font-size:14px;font-weight:650}
+
+  .bars{width:180px;display:flex;flex-direction:column;gap:4px}
+  .bar{display:flex;height:7px;border-radius:3px;overflow:hidden;background:#0c1219}
+  /* 段与段之间留一道暗缝：斗鱼橙红、虎牙橙黄是同色系，紧挨着会连成一片，
+     让第三段（B站蓝）显得像是「多出来的那一小块」。分隔线让每段边界可数。 */
+  .bar i{display:block;height:100%;border-right:1px solid #080a0f}
+  .bar i:last-child{border-right:none}
+  .bar i.douyu{background:var(--douyu)}
+  .bar i.huya{background:var(--huya)}
+  .bar i.bili{background:var(--bili)}
+  .barlabel{display:flex;gap:9px;font-family:var(--mono);font-size:10px;color:var(--dim2)}
+  .barlabel i{font-style:normal}
+
+  .conc{display:flex;align-items:center;gap:5px}
+  .conc .track{width:38px;height:4px;border-radius:2px;background:#0c1219;overflow:hidden}
+  .conc .track i{display:block;height:100%;background:var(--warn)}
+  .conc.low .track i{background:var(--up)}
+
+  /* ---------- 焦点卡片 ---------- */
+  .focus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+    gap:14px;margin:16px 0 24px}
+  .focus-card{
+    position:relative;overflow:hidden;
+    background:linear-gradient(150deg,#141d29,#0e141d 70%);
+    border:1px solid var(--line2);border-radius:14px;padding:16px 17px 15px;
+    transition:.18s;
+  }
+  .focus-card:hover{border-color:#3a4a63;transform:translateY(-1px)}
+  .focus-card::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;
+    background:linear-gradient(90deg,var(--up),transparent)}
+  .focus-card.surge::before{background:linear-gradient(90deg,#ff8a4c,transparent)}
+  .focus-card.newcomer::before{background:linear-gradient(90deg,#5ec8ff,transparent)}
+  .focus-card.breakout::before{background:linear-gradient(90deg,#c084fc,transparent)}
+  .fc-head{display:flex;align-items:center;justify-content:space-between;
+    gap:8px;margin-bottom:10px}
+  .fc-name{font-size:16px;font-weight:700;letter-spacing:-.2px;
+    max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fc-name:hover{color:var(--up)}
+  .fc-metric{display:flex;align-items:baseline;gap:6px;margin-bottom:7px}
+  .fc-metric b{font-family:var(--mono);font-size:23px;font-weight:700;
+    letter-spacing:-.8px;line-height:1}
+  .fc-metric b.pos{color:var(--up)}
+  .fc-metric b.neg{color:var(--down)}
+  .fc-metric span{font-size:11px;color:var(--dim2)}
+  .fc-reason{font-size:11.5px;color:var(--dim);line-height:1.55;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+  /* ---------- 时间轴 ---------- */
+  .tl{position:relative;padding-left:26px;margin-top:6px}
+  .tl::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;
+    width:1px;background:linear-gradient(180deg,var(--line2),transparent)}
+  .tl-item{position:relative;padding:0 0 20px 0}
+  .tl-item::before{content:"";position:absolute;left:-23px;top:5px;
+    width:9px;height:9px;border-radius:50%;background:var(--card);
+    border:2px solid var(--dim2)}
+  .tl-item.surge::before{border-color:#ff8a4c;box-shadow:0 0 0 3px #ff8a4c1a}
+  .tl-item.newcomer::before{border-color:#5ec8ff;box-shadow:0 0 0 3px #5ec8ff1a}
+  .tl-item.breakout::before{border-color:#c084fc;box-shadow:0 0 0 3px #c084fc1a}
+  .tl-item.cooling::before{border-color:#ff5d73;box-shadow:0 0 0 3px #ff5d731a}
+  .tl-time{font-family:var(--mono);font-size:10.5px;color:var(--dim2);
+    letter-spacing:.4px;margin-bottom:4px}
+  .tl-body{background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:11px 14px;transition:.15s}
+  .tl-body:hover{border-color:var(--line2);background:var(--card2)}
+  .tl-top{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+  .tl-game{font-size:14px;font-weight:650}
+  .tl-game:hover{color:var(--up)}
+  .tl-reason{font-size:12px;color:var(--dim);line-height:1.55}
+  .tl-meta{display:flex;gap:14px;margin-top:7px;font-size:11px;color:var(--dim2);
+    font-family:var(--mono)}
+  .tl-meta b{color:var(--up);font-weight:600}
+  .tl-meta b.neg{color:var(--down)}
+
+  /* ---------- 异动雷达 ---------- */
+  /* 「起跳日」是这一页的核心：它回答「哪一天动的、离现在几天」，
+     所以即使净值已经回落，也要能在行里一眼看到，且越近越亮。 */
+  .mvr-day{display:inline-flex;flex-direction:column;gap:1px;line-height:1.25}
+  .mvr-day .d{font-family:var(--mono);font-size:12px;color:var(--txt)}
+  .mvr-day .ago{font-size:10px;color:var(--dim2)}
+  .mvr-day.fresh .d{color:#ff8a4c}
+  .mvr-day.fresh .ago{color:#ff8a4c;font-weight:600}
+  .mvr-day.cold .d{color:var(--dim)}
+  .mvr-tag{display:inline-block;font-size:9.5px;font-weight:700;padding:1px 5px;
+    border-radius:4px;vertical-align:1px;letter-spacing:.3px}
+  /* 状态标签独立成列：过去贴在游戏名右边，一列里名字和 2~3 个标签抢空间，
+     扫表时既读不快名字也看不清标签。独立后纵向堆叠，标签宽度不再挤压名字。 */
+  .mvr-state{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+  .mvr-state .none{font-size:10.5px;color:var(--dim2)}
+  .mvr-tag.fresh{color:#ff8a4c;background:#ff8a4c1a;border:1px solid #ff8a4c40}
+  .mvr-tag.rising{color:var(--up);background:#2ee6a818;border:1px solid #2ee6a840}
+  .mvr-tag.rebound{color:var(--warn);background:#ffb02018;border:1px solid #ffb0203d}
+  .mvr-tag.new{color:#5ec8ff;background:#5ec8ff18;border:1px solid #5ec8ff40}
+  .mvr-tag.gone{color:var(--down);background:#ff5d7318;border:1px solid #ff5d7340}
+  /* 「上次看过之后新进」与「新面孔空降」是两个概念：前者只在本地有记忆，
+     后者是窗口首日缺席。用不同颜色，避免混淆。 */
+  .mvr-tag.unseen{color:#c084fc;background:#c084fc1a;border:1px solid #c084fc45}
+
+  /* 异动强度：后端就是按这一列降序排的，所以它必须是可见的一列。
+     数字给精度，底下的细条给「一眼谁最猛」，三档颜色区分量级。 */
+  .mvr-int{display:flex;flex-direction:column;gap:3px;max-width:74px}
+  .mvr-int .v{font-family:var(--mono);font-size:13px;font-weight:650;
+    font-variant-numeric:tabular-nums;color:var(--dim)}
+  .mvr-int .bar{height:3px;border-radius:999px;background:#1b2531;overflow:hidden}
+  .mvr-int .bar i{display:block;height:100%;border-radius:999px;background:var(--dim2)}
+  .mvr-int.hot .v{color:#ff8a4c}
+  .mvr-int.hot .bar i{background:#ff8a4c}
+  .mvr-int.warm .v{color:var(--warn)}
+  .mvr-int.warm .bar i{background:var(--warn)}
+  .mvr-int.cool .v{color:var(--dim2)}
+  .mvr-int.cool .bar i{background:#3a4a5c}
+  .mvr-int.none{color:var(--dim2);font-size:12px}
+
+  /* 爆发倍数：与异动强度同构（大数字 + 小注），但单位是「×」不是分数，
+     所以不做底条 —— 底条代表 0~100 的连续刻度，倍数没有上限，画成条会误导。
+     三档颜色沿用强度的语义（热/温/冷），让两列在同一行里能横向对照。 */
+  .mvr-burst{display:flex;flex-direction:column;gap:2px;max-width:76px}
+  .mvr-burst .v{font-family:var(--mono);font-size:13px;font-weight:650;
+    font-variant-numeric:tabular-nums;color:var(--dim);line-height:1.15}
+  .mvr-burst .v .x{font-size:10px;font-weight:400;color:var(--dim2);margin-left:1px}
+  .mvr-burst .d{font-size:10px;color:var(--dim2);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .mvr-burst.hot .v{color:#ff8a4c}
+  .mvr-burst.warm .v{color:var(--warn)}
+  .mvr-burst.cool .v{color:var(--dim2)}
+  .mvr-burst.none{color:var(--dim2);font-size:12px}
+
+  /* 表头里的单位小注：单位不是列的主角，但必须和数值同处一个视线里，
+     否则读者看到「+3.64」还得回头找表头才知道是百分点 */
+  .th-sub{display:block;font-size:10px;font-weight:400;color:var(--dim2);
+    letter-spacing:0;margin-top:1px}
+
+  /* 单位「个百分点」比数值小一号：数值是主角，单位只是消除歧义 */
+  .mvr-unit{font-size:10px;font-weight:400;color:var(--dim2);letter-spacing:0}
+
+  /* 顶部提醒条：回答「我上次看之后多了哪些」，不是每行的附注 */
+  .mvr-newbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+    margin:0 0 14px;padding:10px 13px;border-radius:9px;
+    background:#c084fc0f;border:1px solid #c084fc33;font-size:12px;color:var(--txt)}
+  .mvr-newbar .ico{font-size:13px;line-height:1}
+  .mvr-newbar b{font-family:var(--mono);color:#c084fc}
+  .mvr-newbar .sub{color:var(--dim2);font-size:11px}
+  .mvr-newbar .ack{margin-left:auto;padding:3px 10px;border-radius:6px;cursor:pointer;
+    background:#ffffff0a;border:1px solid var(--line2);color:var(--dim);
+    font-size:11.5px;transition:.14s}
+  .mvr-newbar .ack:hover{background:#ffffff14;color:var(--txt)}
+
+  /* 持续性：一排小格，涨绿跌红，一眼看出是「连涨 4 天」还是「脉冲一下」 */
+  .mvr-streak{display:flex;align-items:center;gap:3px;flex-wrap:wrap;row-gap:4px}
+  .mvr-streak .cell{width:6px;height:14px;border-radius:2px;background:#1b2531;flex:none}
+  .mvr-streak .cell.up{background:var(--up)}
+  .mvr-streak .cell.down{background:var(--down)}
+  .mvr-streak .txt{font-family:var(--mono);font-size:10.5px;color:var(--dim2);
+    margin-left:2px;white-space:nowrap}
+
+  /* 最近一次落库的天级异动（与时间线同一份数据），日期加徽章 */
+  .mvr-ev{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+  .mvr-ev .when{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .mvr-ev .none{font-size:10.5px;color:var(--dim2)}
+
+  .mvr-note{margin:0 0 14px;padding:10px 13px;border-radius:9px;
+    background:#111720;border:1px solid var(--line);
+    font-size:11.5px;color:var(--dim);line-height:1.65}
+  .mvr-note b{color:var(--txt);font-family:var(--mono)}
+  .mvr-note .kw{color:#ff8a4c;font-weight:600}
+
+  details.mvr-fold{margin-top:16px}
+  details.mvr-fold > summary{cursor:pointer;user-select:none;list-style:none;
+    display:flex;align-items:center;gap:8px;padding:11px 14px;
+    background:var(--card);border:1px solid var(--line);border-radius:11px;
+    font-size:12.5px;font-weight:600;color:var(--dim);transition:.14s}
+  details.mvr-fold > summary:hover{border-color:var(--line2);color:var(--txt)}
+  details.mvr-fold > summary::-webkit-details-marker{display:none}
+  details.mvr-fold > summary::before{content:"▸";font-size:10px;color:var(--dim2)}
+  details.mvr-fold[open] > summary::before{content:"▾"}
+  details.mvr-fold[open] > summary{border-radius:11px 11px 0 0;color:var(--txt)}
+  details.mvr-fold > .panel{margin-top:0;border-radius:0 0 12px 12px;
+    border-top:none}
+  details.mvr-fold .summary-cnt{margin-left:auto;font-family:var(--mono);
+    font-size:11px;color:var(--dim2);font-weight:500}
+
+  /* ---------- SVG 图表通用 ---------- */
+  /* 悬停提示用 HTML 而不是 SVG 元素：SVG 里没法换行、没法自动宽度，
+     文字一多就得手算宽度。绝对定位在图表容器内，由 JS 摆位。 */
+  .svg-tip{position:absolute;z-index:5;pointer-events:none;
+    background:#161d28ee;border:1px solid var(--line2);border-radius:8px;
+    padding:7px 10px;font-size:11px;line-height:1.55;min-width:112px;
+    box-shadow:0 8px 24px -8px #000;backdrop-filter:blur(6px)}
+  .svg-tip .t{color:var(--txt);font-weight:650;margin-bottom:3px;
+    font-family:var(--mono);font-size:11px}
+  .svg-tip .r{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .svg-tip .r i{width:7px;height:7px;border-radius:2px;flex:none}
+  .svg-tip .r .n{color:var(--dim2)}
+  .svg-tip .r .v{margin-left:auto;color:var(--txt);font-family:var(--mono);
+    font-variant-numeric:tabular-nums;padding-left:10px}
+
+  /* 雷达页两张图并排：窄屏堆叠。图高固定，SVG 才好在 resize 时按像素重画。 */
+  .radar-charts{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px}
+  @media (min-width:1180px){
+    .radar-charts{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+  }
+  .rc-box{position:relative;min-height:120px}
+
+  /* ---------- 长期趋势 ---------- */
+  /* 长跨度和雷达页看的东西不一样：雷达是「最近几天谁动了」，趋势是
+     「这段时间谁的位置真的在往上走」。所以这里不堆状态标签，
+     而是一条多线图 + 一张可排序的表。 */
+  .tr-chart{position:relative;height:360px}
+  .tr-legend{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
+  .tr-legend .lg{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;
+    border-radius:13px;font-size:11.5px;cursor:pointer;user-select:none;
+    border:1px solid var(--line2);color:var(--dim2);transition:.14s;background:#ffffff04}
+  .tr-legend .lg .sw{width:8px;height:8px;border-radius:2px;flex:none}
+  .tr-legend .lg.on{color:var(--txt);background:#ffffff0d;border-color:#ffffff26}
+  .tr-legend .lg.off{opacity:.42}
+  .tr-legend .lg:hover{border-color:#ffffff33}
+
+  /* 每个点所属的时间桶是否走完，直接标在横轴标签上会挤，改成表里一列 */
+  .tr-point{display:flex;flex-direction:column;gap:2px;line-height:1.25}
+  .tr-point .a{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+  .tr-point .b{font-family:var(--mono);font-size:10px;color:var(--dim2)}
+  .tr-cover{display:inline-flex;align-items:center;gap:4px;
+    font-family:var(--mono);font-size:11px;color:var(--dim2)}
+  .tr-cover .bar{width:56px;height:4px;border-radius:999px;background:#1b2531;overflow:hidden}
+  .tr-cover .bar i{display:block;height:100%;border-radius:999px;background:#3a4a5c}
+  .tr-cover.full .bar i{background:var(--up)}
+  .tr-cover.full{color:var(--dim)}
+
+  /* ---------- 详情页 ---------- */
+  .backlink{display:inline-flex;align-items:center;gap:6px;color:var(--dim);
+    font-size:12.5px;padding:14px 0 0;transition:.15s}
+  .backlink:hover{color:var(--up)}
+  .hero{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap;
+    padding:14px 0 18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .hero-title h2{font-size:25px;font-weight:750;letter-spacing:-.5px}
+  .hero-sub{display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap}
+  .hero-nums{display:flex;gap:26px;margin-left:auto;flex-wrap:wrap}
+  .hn{display:flex;flex-direction:column;gap:2px}
+  .hn b{font-family:var(--mono);font-size:20px;font-weight:700;letter-spacing:-.7px}
+  .hn span{font-size:10px;color:var(--dim2);letter-spacing:.6px;text-transform:uppercase}
+
+  .split{display:grid;grid-template-columns:1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:16px 18px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;
+    gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .card-title{font-size:13px;font-weight:650;letter-spacing:.3px;
+    display:flex;align-items:center;gap:7px}
+  .card-title::before{content:"";width:3px;height:13px;border-radius:2px;
+    background:var(--up)}
+  .chart-box{position:relative;height:320px}
+  .chart-empty{display:grid;place-items:center;height:100%;color:var(--dim2);
+    font-size:12px;text-align:center;line-height:1.7;padding:0 20px}
+
+  /* ---------- 走势指标开关 ---------- */
+  /* 每个指标一颗胶囊，可多选叠加。颜色用 --c 带进 on 状态，
+     这样一颗按钮既能表示「开了没」也能表示「图表里是哪条线」。 */
+  .toggles{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
+  .tg{
+    display:inline-flex;align-items:center;gap:6px;padding:4px 11px;
+    border-radius:14px;font-size:12px;cursor:pointer;user-select:none;
+    border:1px solid var(--line2);background:var(--card2);color:var(--dim2);
+    transition:.14s;
+  }
+  .tg:hover{color:var(--dim);border-color:var(--dim2)}
+  .tg.on{color:var(--c);border-color:var(--c);background:var(--card3)}
+  .tg .sw{display:block;width:8px;height:8px;border-radius:2px;
+    background:var(--c);opacity:.3}
+  .tg.on .sw{opacity:1}
+
+  .wall{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .wall-col{background:var(--card2);border:1px solid var(--line);border-radius:11px;
+    overflow:hidden;display:flex;flex-direction:column}
+  .wall-head{display:flex;align-items:center;gap:7px;padding:10px 13px;
+    border-bottom:1px solid var(--line);font-size:12.5px;font-weight:650;
+    background:#0f151d}
+  .wall-head .dot{width:7px;height:7px;border-radius:50%}
+  .wall-head .cnt{margin-left:auto;font-size:10.5px;color:var(--dim2);
+    font-family:var(--mono);font-weight:500}
+  .wall-list{display:flex;flex-direction:column;max-height:520px;overflow-y:auto}
+  .room{display:flex;gap:9px;padding:9px 13px;border-bottom:1px solid #131a23;
+    transition:.13s}
+  .room:last-child{border-bottom:none}
+  .room:hover{background:#161f2b}
+  .room-no{font-family:var(--mono);font-size:11px;color:var(--dim2);
+    font-weight:600;width:16px;flex:none;padding-top:1px}
+  .room-body{min-width:0;flex:1}
+  .room-name{font-size:12.5px;font-weight:600;color:var(--txt);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .room-name:hover{color:var(--up)}
+  .room-title{font-size:11px;color:var(--dim);line-height:1.45;margin-top:2px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;word-break:break-word}
+  .room-heat{font-family:var(--mono);font-size:10.5px;color:var(--dim2);
+    margin-top:3px}
+
+  /* ---------- 杂项 ---------- */
+  .empty{padding:60px 20px;text-align:center;color:var(--dim2);font-size:13px}
+  .loading{padding:50px;text-align:center;color:var(--dim2);font-size:13px}
+  .footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+    font-size:11px;color:var(--dim2);line-height:1.7}
+  .footer b{color:var(--dim)}
+  .toast{position:fixed;bottom:22px;right:22px;z-index:999;
+    background:var(--card3);border:1px solid var(--line2);border-radius:10px;
+    padding:12px 16px;font-size:12.5px;box-shadow:0 18px 40px -18px #000;
+    max-width:340px}
+
+  /* ---------- 采集设置面板 ---------- */
+  .modal-mask{position:fixed;inset:0;z-index:200;background:rgba(4,6,10,.72);
+    backdrop-filter:blur(3px);display:none;align-items:flex-start;
+    justify-content:center;padding:56px 16px 24px;overflow:auto}
+  .modal-mask.show{display:flex}
+  .modal{width:100%;max-width:560px;background:var(--card);border:1px solid var(--line2);
+    border-radius:14px;box-shadow:0 30px 70px -24px #000;overflow:hidden}
+  .modal-head{display:flex;align-items:center;gap:12px;padding:15px 18px;
+    border-bottom:1px solid var(--line);background:var(--card2)}
+  .modal-head h2{font-size:14px;font-weight:650;letter-spacing:.2px}
+  .modal-head .sub{font-size:11px;color:var(--dim2);margin-top:2px}
+  .modal-head .x{margin-left:auto;border:none;background:transparent;color:var(--dim);
+    font-size:19px;cursor:pointer;line-height:1;padding:4px 6px;border-radius:6px}
+  .modal-head .x:hover{background:var(--card3);color:var(--txt)}
+  .modal-body{padding:16px 18px;display:flex;flex-direction:column;gap:16px}
+  .modal-foot{display:flex;align-items:center;gap:10px;padding:13px 18px;
+    border-top:1px solid var(--line);background:var(--card2)}
+  .modal-foot .hint{font-size:11px;color:var(--dim2);line-height:1.5}
+
+  .fld{display:flex;flex-direction:column;gap:7px}
+  .fld > label{font-size:11.5px;color:var(--dim);letter-spacing:.3px;font-weight:550}
+  .fld .desc{font-size:11px;color:var(--dim2);line-height:1.6}
+
+  .switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .switch input{display:none}
+  .switch .track{width:38px;height:21px;border-radius:11px;background:var(--card3);
+    border:1px solid var(--line2);position:relative;transition:.16s;flex:none}
+  .switch .track::after{content:"";position:absolute;top:2px;left:2px;width:15px;
+    height:15px;border-radius:50%;background:var(--dim2);transition:.16s}
+  .switch input:checked + .track{background:rgba(46,230,168,.22);border-color:#2ee6a866}
+  .switch input:checked + .track::after{left:20px;background:var(--up);
+    box-shadow:0 0 8px rgba(46,230,168,.8)}
+  .switch .lab{font-size:12.5px;font-weight:550}
+  .switch .lab small{display:block;font-size:10.5px;color:var(--dim2);
+    font-weight:400;margin-top:1px}
+
+  .timechips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px 5px 11px;
+    background:var(--card2);border:1px solid var(--line2);border-radius:7px;
+    font-family:var(--mono);font-size:12.5px;color:var(--txt)}
+  .chip button{border:none;background:transparent;color:var(--dim2);cursor:pointer;
+    font-size:14px;line-height:1;padding:0 1px;border-radius:3px}
+  .chip button:hover{color:var(--down)}
+  .addtime{display:flex;gap:7px;align-items:center}
+  .addtime input[type=time]{background:var(--card2);border:1px solid var(--line2);
+    color:var(--txt);border-radius:7px;padding:6px 9px;font-family:var(--mono);
+    font-size:12.5px}
+  .addtime input[type=time]:focus{outline:none;border-color:#3b9dff88}
+  .num-in{background:var(--card2);border:1px solid var(--line2);color:var(--txt);
+    border-radius:7px;padding:6px 9px;font-family:var(--mono);font-size:12.5px;width:86px}
+  .num-in:focus{outline:none;border-color:#3b9dff88}
+
+  .nextbox{padding:10px 12px;background:var(--card2);border:1px solid var(--line);
+    border-radius:9px;font-size:12px;color:var(--dim);line-height:1.6}
+  .nextbox b{color:var(--up);font-family:var(--mono)}
+  .nextbox.warn{border-color:#ffb02044;background:#ffb02010}
+  .nextbox.warn b{color:var(--warn)}
+  .lastrun{font-size:11px;color:var(--dim2);line-height:1.6}
+  .lastrun b{color:var(--dim);font-family:var(--mono)}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#25303f;border-radius:5px}
+  ::-webkit-scrollbar-thumb:hover{background:#334155}
+
+  /* ---------- 设置弹窗：两个标签页 ---------- */
+  /* 采集设置和 AI 归因设置放在同一个弹窗里，因为它们是「这个雷达怎么跑」的
+     两件事：一个决定数据多久采一次，一个决定 AI 什么时候花钱。分成两个按钮
+     会让右上角堆满齿轮。 */
+  .seg{display:inline-flex;gap:2px;padding:3px;background:var(--card2);
+    border:1px solid var(--line);border-radius:9px;align-self:flex-start}
+  .seg button{border:none;background:transparent;color:var(--dim);cursor:pointer;
+    font-size:12px;font-weight:550;padding:6px 13px;border-radius:7px;
+    font-family:inherit;transition:.14s;letter-spacing:.2px}
+  .seg button:hover{color:var(--txt)}
+  .seg button.on{background:var(--card3);color:var(--up);
+    box-shadow:inset 0 0 0 1px #2ee6a833}
+  .fld.hide{display:none}
+  /* 两个标签页的容器：切走的那一页整个不占位。
+     display:flex 不能只用 .fld.hide 盖住 —— 那种选择器只命中 .fld。 */
+  .modal-body > .pane{display:flex;flex-direction:column;gap:16px}
+  .modal-body > .pane.hide{display:none}
+
+  /* ---------- AI 情报卡 ---------- */
+  .ai-card{background:linear-gradient(180deg,#131a26,#111720);
+    border:1px solid #2b3648;border-radius:12px;margin:0 0 16px;
+    position:relative;overflow:hidden}
+  /* 顶部一道渐变细线：让这张卡在满屏深色里「抬起来」一点，
+     不靠大色块，只靠一道 1px 的边 —— 与现有卡的视觉语言一致。 */
+  .ai-card::before{content:"";position:absolute;inset:0 0 auto;height:1px;
+    background:linear-gradient(90deg,transparent,#3b9dff77,#2ee6a855,transparent)}
+  .ai-head{display:flex;align-items:center;gap:10px;padding:13px 16px;
+    border-bottom:1px solid var(--line)}
+  .ai-head .t{font-size:13px;font-weight:650;letter-spacing:.3px}
+  .ai-head .t b{color:var(--accent)}
+  .ai-head .m{margin-left:auto;display:flex;align-items:center;gap:8px;
+    font-size:11px;color:var(--dim2);font-family:var(--mono)}
+  .ai-body{padding:14px 16px 16px}
+  .ai-empty{color:var(--dim);font-size:12.5px;line-height:1.75}
+  .ai-empty .why{color:var(--dim2);font-size:11.5px;margin-top:6px}
+  .ai-actions{display:flex;align-items:center;gap:9px;margin-top:13px;flex-wrap:wrap}
+  .btn.ai{background:linear-gradient(135deg,#1b4f8a,#173f6e);border-color:#3b9dff55;
+    color:#dbeaff}
+  .btn.ai:hover{background:linear-gradient(135deg,#215fa4,#1b4a80)}
+  .btn.ai:disabled{opacity:.6;cursor:not-allowed}
+  .btn.mini{padding:4px 9px;font-size:11px;border-radius:7px}
+  .ai-spin{display:inline-block;width:11px;height:11px;border-radius:50%;
+    border:2px solid #ffffff33;border-top-color:#9fcbff;margin-right:7px;
+    animation:aispin .7s linear infinite;vertical-align:-1px}
+  @keyframes aispin{to{transform:rotate(360deg)}}
+  .ai-note{font-size:11px;color:var(--dim2);line-height:1.6;margin-top:10px}
+  .ai-note.err{color:var(--down)}
+  .ai-note.warn{color:var(--warn)}
+  /* 本次消耗：贴在报告底部的一行小字，别做成大卡片抢正文的戏 */
+  .ai-usage{margin-top:10px;padding-top:9px;border-top:1px solid var(--line2);
+    font-size:11px;color:var(--dim2);display:flex;flex-wrap:wrap;gap:4px 10px;
+    align-items:center;line-height:1.6}
+  .ai-usage b{color:#b9c6da;font-weight:600}
+  .ai-usage .cost{color:var(--warn)}
+  .ai-usage .tier{font-size:10px;padding:1px 5px;border-radius:3px;
+    border:1px solid var(--line2);color:var(--dim2)}
+  /* 设置页的累计账单 */
+  .billgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:9px 0}
+  .billgrid .cell{background:var(--bg2);border:1px solid var(--line2);
+    border-radius:6px;padding:9px 10px}
+  .billgrid .k{font-size:10px;color:var(--dim2);letter-spacing:.4px}
+  .billgrid .v{font-size:15px;font-weight:650;color:var(--txt);margin-top:3px}
+  .billgrid .v small{font-size:10px;font-weight:400;color:var(--dim2);margin-left:3px}
+  .billnote{font-size:11px;color:var(--dim2);line-height:1.65}
+  /* 提示词编辑区 */
+  .pmt-tools{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+  .pmt-tools .grow{flex:1}
+  textarea.pmt{width:100%;box-sizing:border-box;background:var(--bg2);
+    border:1px solid var(--line2);border-radius:6px;color:var(--txt);
+    font-family:inherit;font-size:12px;line-height:1.65;padding:8px 10px;
+    resize:vertical;min-height:96px}
+  textarea.pmt:focus{outline:none;border-color:var(--accent)}
+  .pmt-meta{font-size:10px;color:var(--dim2);margin-top:4px;text-align:right}
+  /* 完整提示词预览：等宽、可滚，长文不要撑破弹窗 */
+  .pmt-preview{margin-top:8px;border:1px solid var(--line2);border-radius:6px;
+    background:var(--bg2);max-height:320px;overflow:auto}
+  /* 收起时必须真的消失。全局只有 .fld.hide / .modal-body>.pane.hide 两条限定规则，
+     漏掉这条会让面板一打开就挂个空的边框框。 */
+  .pmt-preview.hide{display:none}
+  .pmt-preview .seg{border-bottom:1px solid var(--line2)}
+  .pmt-preview .seg:last-child{border-bottom:none}
+  .pmt-preview .seg .hd{position:sticky;top:0;background:var(--bg3);
+    font-size:10px;color:var(--dim2);letter-spacing:.4px;padding:5px 10px;
+    display:flex;gap:8px;align-items:center}
+  .pmt-preview .seg .hd b{color:#b9c6da;font-weight:600}
+  .pmt-preview .seg pre{margin:0;padding:9px 10px;font-size:11px;line-height:1.7;
+    color:#c6d2e4;white-space:pre-wrap;word-break:break-word;font-family:inherit}
+
+  /* ---------- Markdown 正文（AI 输出，必须转义后渲染） ---------- */
+  .md{font-size:13px;line-height:1.78;color:#d3dced}
+  .md h1,.md h2,.md h3{font-size:13px;font-weight:650;color:var(--txt);
+    margin:16px 0 7px;letter-spacing:.3px;display:flex;align-items:center;gap:7px}
+  .md h1:first-child,.md h2:first-child,.md h3:first-child{margin-top:0}
+  .md h2::before{content:"";width:3px;height:12px;border-radius:2px;
+    background:linear-gradient(180deg,var(--accent),var(--up));flex:none}
+  .md p{margin:0 0 9px}
+  .md p:last-child{margin-bottom:0}
+  .md ul,.md ol{margin:0 0 10px;padding-left:20px}
+  /* 清单式输出（每条一行、行数变多）需要比散文更大的条目间距，否则整块糊成一团 */
+  .md li{margin:5px 0;padding-left:2px}
+  .md li::marker{color:var(--dim)}
+  /* 有序列表的序号用等宽数字：1. 和 2. 宽度一致，左边不会参差 */
+  .md ol li::marker{font-variant-numeric:tabular-nums;font-weight:600}
+  /* 标题后紧跟列表：去掉额外上边距，让标题像这组要点的表头 */
+  .md h1 + ul,.md h2 + ul,.md h3 + ul,
+  .md h1 + ol,.md h2 + ol,.md h3 + ol{margin-top:2px}
+  .md strong{color:#fff;font-weight:650}
+  .md code{background:var(--card3);border:1px solid var(--line);border-radius:4px;
+    padding:1px 5px;font-family:var(--mono);font-size:11.5px;color:#a8d4ff}
+  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid #3b9dff44}
+  .md a:hover{border-bottom-color:var(--accent);color:#7cc0ff}
+  .md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+
+  /* 信源列表：与正文分开列，因为它们是「可核验」的那部分 */
+  .ai-srcs{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line2)}
+  .ai-srcs .lab{font-size:11px;color:var(--dim2);letter-spacing:.4px;margin-bottom:7px}
+  .ai-srcs ol{margin:0;padding-left:18px;font-size:12px;line-height:1.7}
+  .ai-srcs li{margin:3px 0}
+  .ai-srcs a{color:var(--accent);text-decoration:none}
+  .ai-srcs a:hover{text-decoration:underline}
+  .ai-srcs .site{color:var(--dim2);font-size:11px;margin-left:5px}
+
+  /* ---------- 雷达页行内「归因」按钮 ---------- */
+  .mvr-ai{border:1px solid var(--line2);background:var(--card2);color:var(--dim);
+    cursor:pointer;font-family:inherit;font-size:10.5px;padding:3px 7px;
+    border-radius:6px;white-space:nowrap;transition:.14s;line-height:1.4}
+  .mvr-ai:hover{border-color:#3b9dff77;color:var(--accent)}
+  .mvr-ai.done{color:var(--up);border-color:#2ee6a855;background:rgba(46,230,168,.08)}
+  .mvr-ai:disabled{opacity:.5;cursor:wait}
+
+  /* ---------- 归因模态框（比设置弹窗宽） ---------- */
+  .modal.wide{max-width:760px}
+  .modal.wide .modal-body{max-height:min(70vh,640px);overflow:auto}
+  /* AI 设置页的三个输入框要能看清整条 Key/URL，不能沿用 86px 的数字框宽 */
+  .num-in.wide{width:100%;font-family:var(--sans);font-size:12.5px;padding:7px 10px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="logo">📡</div>
+      <h1>游戏热度雷达<small>Game Heat Radar</small></h1>
+    </div>
+    <div class="statline" id="statline"></div>
+    <button class="btn" id="scheduleBtn" title="系统设置：采集频率与 AI 归因">
+      <span>⚙</span>系统设置
+    </button>
+    <button class="btn primary" id="collectBtn">
+      <span class="dot"></span>立即手动采集
+    </button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a class="tab" href="#/ranking" data-tab="ranking">综合排行榜</a>
+    <a class="tab" href="#/radar" data-tab="radar">异动雷达<span class="tab-cnt" id="radarUnread"></span></a>
+    <a class="tab" href="#/trends" data-tab="trends">长期趋势</a>
+    <a class="tab" href="#/timeline" data-tab="timeline">时间线与黑马动态</a>
+  </nav>
+</div>
+
+<div class="wrap">
+  <main id="view"><div class="loading">加载中…</div></main>
+</div>
+
+<!-- 系统设置面板：两个标签页。
+     【自动采集设置】决定数据密度，也决定跨天异动能否判定（见 daily.py 的同时段对齐）；
+     【AI 归因设置】决定「联网检索」这笔钱怎么花 —— 归因只在用户点按钮时才发请求。 -->
+<div class="modal-mask" id="scheduleMask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="schTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="schTitle">系统设置</h2>
+        <div class="sub">采集频率与 AI 归因，两件互不相关的事</div>
+      </div>
+      <button class="x" id="schClose" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="seg" id="schTab">
+        <button type="button" data-pane="schedule" class="on">自动采集设置</button>
+        <button type="button" data-pane="ai">✨ AI 归因设置</button>
+      </div>
+
+      <div class="pane" id="paneSchedule">
+      <div class="fld">
+        <label class="switch">
+          <input type="checkbox" id="schEnabled">
+          <span class="track"></span>
+          <span class="lab">启用自动采集
+            <small>关闭后只有点「立即手动采集」才会抓数据</small>
+          </span>
+        </label>
+      </div>
+
+      <div class="fld">
+        <label>采集方式</label>
+        <div class="pills" id="schMode" style="align-self:flex-start">
+          <div class="pill" data-mode="daily">每天固定时刻</div>
+          <div class="pill" data-mode="interval">每隔 N 小时</div>
+        </div>
+        <div class="desc" id="schModeDesc"></div>
+      </div>
+
+      <div class="fld" id="schTimesFld">
+        <label>每天采集时刻</label>
+        <div class="timechips" id="schChips"></div>
+        <div class="addtime">
+          <input type="time" id="schTimeInput" step="60">
+          <button class="btn" id="schAddTime">＋ 添加时刻</button>
+        </div>
+        <div class="desc">上面是<b>已生效</b>的时刻，下面输入框是<b>新增用</b>的（会自动避开已有的）。
+          跨天异动只在两天采样时段有重叠时才判定。时刻尽量固定，
+          别今天凌晨采、明天只采中午，否则会被判「时段无重叠」而跳过。</div>
+      </div>
+
+      <div class="fld" id="schIntervalFld" style="display:none">
+        <label>间隔小时数</label>
+        <input type="number" class="num-in" id="schInterval" min="0.5" max="168" step="0.5">
+        <div class="desc">每 N 小时采一轮。时段会逐日漂移，长期看不利于同时段对比。</div>
+      </div>
+
+      <div class="nextbox" id="schNext"></div>
+      <div class="lastrun" id="schLast"></div>
+      </div><!-- /paneSchedule -->
+
+      <div class="pane hide" id="paneAI">
+        <div class="fld">
+          <label for="aiKey">DeepSeek API Key</label>
+          <input type="password" class="num-in wide" id="aiKey" autocomplete="off"
+                 placeholder="sk-...">
+          <div class="desc">只在服务端保存（<code>data/ai_config.json</code>），浏览器里只显示掩码。
+            没填这项时，「联网检索异动原因」会提示你先来这里填。</div>
+        </div>
+
+        <div class="fld">
+          <label for="aiBase">接口地址（Base URL）</label>
+          <input type="text" class="num-in wide" id="aiBase"
+                 placeholder="https://api.deepseek.com">
+          <div class="desc">实际请求发往 <code>{Base URL}/chat/completions</code>。
+            用中转服务时改成中转的地址即可。</div>
+        </div>
+
+        <div class="fld">
+          <label for="aiModel">模型名称</label>
+          <input type="text" class="num-in wide" id="aiModel" placeholder="deepseek-flash">
+          <div class="desc">默认 <code>deepseek-flash</code>。这个模型支持原生联网搜索工具。</div>
+        </div>
+
+        <div class="fld">
+          <label class="switch">
+            <input type="checkbox" id="aiWebSearch">
+            <span class="track"></span>
+            <span class="lab">启用 DeepSeek 原生联网搜索
+              <small>请求里带上 <code>deepseek_web_search</code> 工具；关掉后只能靠
+                模型自身知识，回答不了「这两天发生了什么」</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="nextbox" id="aiState"></div>
+
+        <div class="fld">
+          <label>累计消耗 <span style="font-weight:400;color:var(--dim2)">（本功能上线以来）</span></label>
+          <div class="billgrid" id="aiBill">
+            <div class="cell"><div class="k">总花费</div><div class="v" id="billCost">—</div></div>
+            <div class="cell"><div class="k">总 TOKEN</div><div class="v" id="billTok">—</div></div>
+            <div class="cell"><div class="k">调用次数</div><div class="v" id="billCalls">—</div></div>
+          </div>
+          <div class="billnote" id="billNote">正在读取用量流水…</div>
+        </div>
+
+        <div class="fld">
+          <label for="aiSystemPrompt">系统提示词（角色与写作要求）</label>
+          <div class="pmt-tools">
+            <span class="grow"></span>
+            <button class="btn mini" id="aiPmtResetSys" type="button">恢复默认</button>
+          </div>
+          <textarea class="pmt" id="aiSystemPrompt" rows="6"
+                    placeholder="留空 = 使用内置提示词"></textarea>
+          <div class="pmt-meta" id="aiPmtMetaSys"></div>
+          <div class="desc">决定模型「以什么身份、按什么纪律」写这份归因。
+            留空则用内置版本；内置原文可点「恢复默认」看到。</div>
+        </div>
+
+        <div class="fld">
+          <label for="aiStructureHint">输出结构与要求</label>
+          <div class="pmt-tools">
+            <span class="grow"></span>
+            <button class="btn mini" id="aiPmtResetSt" type="button">恢复默认</button>
+          </div>
+          <textarea class="pmt" id="aiStructureHint" rows="6"
+                    placeholder="留空 = 使用内置的三段结构"></textarea>
+          <div class="pmt-meta" id="aiPmtMetaSt"></div>
+          <div class="desc">追在用户消息末尾，规定小标题与段落。改这里会直接改变报告的
+            版式；三个 <code>##</code> 小标题若删掉，页面仍能渲染，但不再是三段结构。
+            参考信源不必写进正文 —— 检索结果由程序单独列在报告下方，写一遍就重复了。</div>
+        </div>
+
+        <div class="fld">
+          <label>完整提示词预览</label>
+          <div class="pmt-tools">
+            <button class="btn mini" id="aiPmtPreview" type="button">查看实际发给模型的内容</button>
+            <span class="grow"></span>
+            <span style="font-size:10px;color:var(--dim2)">用示例数据拼装，反映未保存的改动</span>
+          </div>
+          <div id="aiPmtPreviewBox" class="pmt-preview hide"></div>
+          <div class="desc">提示词由三块拼成：<b>系统提示词</b>（可改）、
+            <b>数据段</b>（程序用实时采集数据拼装，不开放编辑 —— 让它可改等于允许
+            伪造事实）、<b>输出结构</b>（可改）。中间那段是模型真正收到的数据格式。</div>
+        </div>
+
+        <div class="lastrun">
+          <b>计费提醒</b>：归因只在详情页/雷达页<b>手动点按钮</b>时调用，同一款游戏同一天
+          只调一次（之后读缓存）。定时采集<b>永不</b>触发 AI，重装容器也不会丢配置。
+          费用按官方价目表估算，实际以 DeepSeek 账单为准。
+        </div>
+      </div><!-- /paneAI -->
+    </div>
+    <div class="modal-foot">
+      <button class="btn primary" id="schSave">保存设置</button>
+      <button class="btn" id="schCancel">取消</button>
+      <div class="hint" style="margin-left:auto" id="schHint"></div>
+    </div>
+  </div>
+</div>
+
+<!-- AI 归因结果模态框：雷达页点行内「✨ 归因」就地弹出，不必跳页。
+     详情页复用同一套渲染函数，只是容器不同。 -->
+<div class="modal-mask" id="aiMask">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="aiTitle">AI 异动归因</h2>
+        <div class="sub" id="aiSub"></div>
+      </div>
+      <button class="x" id="aiClose" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body" id="aiModalBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================ 工具 */
+
+const CAT_LABEL = { pc_online: "网游", pc_single: "单机", mobile: "手游" };
+
+/* 类型标签单独成列。
+   把品类从游戏名底下挪出来，是因为它是「筛选该看什么」的第一层信息，
+   塞在名字下面会跟平台标签、轮数徽标挤成一团，扫表时反而看不见。
+
+   双端（官方同时有 PC 与移动客户端）在品类之外再挂一个小标签：
+   它不是一个独立的 category（原神 is 手游），而是叠加属性，所以两个标签并排。
+   判定来自后端 db.is_dual_end 的名单，前端不做猜测。
+
+   「双端」两个字本身不自明，所以挂 title 说明 —— 单机不参与判定（单机的
+   对立面是「有没有移动端」，与端游/手游的二分不是一回事），后端已排掉。 */
+function typeCell(row) {
+  const main = row.category
+    ? '<span class="tag ' + esc(row.category) + '">' +
+      (CAT_LABEL[row.category] || esc(row.category)) + "</span>"
+    : '<span style="color:var(--dim2);font-size:11px">—</span>';
+  const dual = row.dual_end
+    ? '<span class="tag dual" title="官方同时有 PC 客户端和移动端：' +
+      '所以它既是「' + (CAT_LABEL[row.category] || "该品类") +
+      '」，也在另一端有玩家。标签只标主品类，不做二次归类。">双端</span>'
+    : "";
+  return '<div class="typecell">' + main + dual + "</div>";
+}
+const PF_LABEL = { douyu: "斗鱼", huya: "虎牙", bili: "B站" };
+const PF_COLOR = { douyu: "#ff6b35", huya: "#f5a623", bili: "#00a1d6" };
+const PERIODS = [
+  ["realtime", "实时"], ["today", "当天"], ["yesterday", "昨天"],
+  ["7d", "7天周榜"], ["30d", "30天月榜"], ["year", "年度榜"],
+];
+const CATS = [
+  ["default", "默认主榜"], ["pc_online", "仅网游"], ["pc_single", "仅热门单机"],
+  ["mobile", "手游"], ["unqualified", "被过滤冷门单机"],
+];
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function fmtNum(n) {
+  n = Number(n) || 0;
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+  if (n >= 1e4) return (n / 1e4).toFixed(1) + " 万";
+  return String(n);
+}
+
+function fmtPct(v, digits) {
+  if (v == null) return "—";
+  return (v * 100).toFixed(digits == null ? 1 : digits) + "%";
+}
+
+/* 单次调用费用通常只有几厘钱（0.016 元），两位小数会全显示成 0.00。
+   按量级选精度：>=1 元两位、>=0.01 元三位、更小四位，最少留一个有效数字。 */
+function fmtCost(v) {
+  const n = Number(v) || 0;
+  if (n === 0) return "0 元";
+  if (n >= 1) return n.toFixed(2) + " 元";
+  if (n >= 0.01) return n.toFixed(3) + " 元";
+  return n.toFixed(4) + " 元";
+}
+
+/* 极小金额用「厘」表达更直观：0.0016 元 = 1.6 厘。累计账单小的时候有用。 */
+function fmtCostTiny(v) {
+  const n = Number(v) || 0;
+  return n < 0.01 ? (n * 1000).toFixed(2) + " 厘" : n.toFixed(2) + " 元";
+}
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  return String(iso).replace("T", " ").slice(0, 19);
+}
+
+function fmtShort(iso) {
+  if (!iso) return "—";
+  const s = String(iso);
+  return s.slice(5, 10) + " " + s.slice(11, 16);
+}
+
+async function getJSON(url, opts) {
+  const res = await fetch(url, Object.assign(
+    { headers: { "Accept": "application/json" } }, opts || {}));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.reason || ("HTTP " + res.status));
+  }
+  return data;
+}
+
+function toast(msg, ms) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), ms || 4200);
+}
+
+/* ============================================================ Sparkline */
+
+/* 缺失点用 null 表示「该日没有开播记录」：必须断开折线，绝不能补 0 ——
+   补 0 会被读成「热度崩盘」，和本轮未开播是两回事。 */
+function sparkline(vals, w, h) {
+  const pts = (vals || []).filter(v => v != null);
+  if (pts.length < 2) {
+    // 空状态要说清是「数据还没攒够」还是「这游戏这几天没开播」，否则一个 — 看不出原因
+    const why = pts.length === 0
+      ? "这段时间没有开播记录"
+      : "只有 1 天数据，攒到第 2 天才有走势";
+    return '<span title="' + why + '" style="color:var(--dim2);font-size:11px;' +
+      'cursor:help;border-bottom:1px dotted var(--dim2)">—</span>';
+  }
+  w = w || 78; h = h || 24;
+  const pad = 2.5;
+  const min = Math.min.apply(null, pts);
+  const max = Math.max.apply(null, pts);
+  const span = (max - min) || 1;
+  const step = vals.length > 1 ? (w - pad * 2) / (vals.length - 1) : 0;
+  const xy = v => [
+    pad + v.i * step,
+    h - pad - ((v.v - min) / span) * (h - pad * 2),
+  ];
+  const seq = vals.map((v, i) => ({ i: i, v: v })).filter(o => o.v != null);
+  // 连续性判断：索引相邻才算同一段，中间缺一天就另起一笔
+  let d = "";
+  seq.forEach((o, k) => {
+    const p = xy(o).map(n => n.toFixed(1));
+    const prev = k > 0 ? seq[k - 1] : null;
+    const sameRun = prev && prev.i === o.i - 1;
+    d += (sameRun ? "L" : "M") + p[0] + " " + p[1];
+  });
+  const first = seq[0].v, lastV = seq[seq.length - 1].v;
+  const rising = lastV >= first;
+  const color = rising ? "var(--up)" : "var(--down)";
+  const last = xy(seq[seq.length - 1]);
+  return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" width="' + w +
+    '" height="' + h + '" aria-hidden="true">' +
+    '<path d="' + d + '" fill="none" stroke="' + color +
+    '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) +
+    '" r="2" fill="' + color + '"/></svg>';
+}
+
+/* ============================================================ 状态 */
+
+const state = {
+  period: "realtime",
+  category: "default",
+  sortMode: "score",
+  rankings: null,
+  // 不再持有图表库实例：图表改成手写 SVG 后，需要重画的是「重绘函数」，
+  // 窗口 resize 时逐个回调（SVG 按像素绘制，容器变宽必须重算坐标）。
+  chartRedraws: [],
+  collectTimer: null,
+  lastMeta: null,
+  // 记住上一个列表页（ranking / radar / timeline），详情页的返回链接据此回跳，
+  // 否则从雷达页点进去也只能回到排行榜，浏览上下文就丢了。
+  lastListTab: "ranking",
+  // 当前路由标签，用来判断「是不是刚离开雷达页」→ 那一刻才提交已读游标
+  currentTab: null,
+  // 雷达页「已读游标」的待提交值：进入雷达页时不立刻算已读（否则标记会在
+  // 用户眼前消失），等离开这一页再落盘。
+  radarSeenPending: null,
+  // 导航角标的节流时间戳：每个非雷达页渲染都打一次 movers 太浪费
+  radarBadgeAt: 0,
+};
+
+/* ============================================================ 顶栏统计 */
+
+function renderStatline(meta, opts) {
+  const box = document.getElementById("statline");
+  // 时间线 / 详情页拿不到完整 meta 时沿用榜单里的统计，避免顶栏突然空掉
+  if (meta && !meta.empty) state.lastMeta = meta;
+  const src = (meta && !meta.empty) ? meta : state.lastMeta;
+  if (!src) { box.innerHTML = ""; return; }
+  const m = src;
+  // main_count 是「端游 + 达标单机 + 手游」的合格总数；榜单某品类视图只展示其子集，
+  // 有明确条数时按本视图显示，避免顶栏 350 与表格 184 行看起来互相矛盾。
+  const shown = opts && typeof opts.shown === "number" ? opts.shown : null;
+  const items = [
+    [fmtTime(m.collected_at), "最近采集"],
+    [m.snapshot_count + " 轮 / " + m.days_accumulated + " 天", "历史积累"],
+    [fmtNum(m.total_rooms), "覆盖房间"],
+    shown !== null
+      ? [shown + " / " + m.filtered_count, "本视图 / 冷门单机"]
+      : [m.main_count + " / " + m.filtered_count, "合格 / 冷门单机"],
+    [m.requests, "本轮请求"],
+  ];
+  box.innerHTML = items.map(([v, k]) =>
+    '<div class="stat"><b class="mono">' + esc(v) + "</b><span>" + esc(k) +
+    "</span></div>").join("");
+}
+
+/* ============================================================ 排行榜 */
+
+function deltaCell(row) {
+  if (row.is_new) return '<span class="delta new">NEW</span>';
+  const d = row.rank_delta;
+  if (d == null) return '<span class="delta flat">—</span>';
+  if (d > 0) return '<span class="delta up">▲' + d + "</span>";
+  if (d < 0) return '<span class="delta down">▼' + Math.abs(d) + "</span>";
+  return '<span class="delta flat">—</span>';
+}
+
+function platformBars(pf) {
+  // 构成条按**开播房间数**划分，不按人气 —— 人气是三家各自的虚拟货币，
+  // 量级差 3~27 倍（实测英雄联盟 B站 361 间、占房间总数近 1/4，按人气只占 3%），
+  // 拿它分比例会让 B站 永远只剩几个像素，和下面标签里的房间数也对不上。
+  // 房间数是可比的物理量，形状才和「三家各开了多少直播间」一致。
+  const total = (pf.douyu.rooms || 0) + (pf.huya.rooms || 0) + (pf.bili.rooms || 0);
+  const seg = ["douyu", "huya", "bili"].map(p => {
+    const v = pf[p].rooms || 0;
+    if (!v) return "";                       // 未开播的平台不占宽度
+    const pct = total ? (v / total) * 100 : 0;
+    return '<i class="' + p + '" style="width:' + pct.toFixed(2) + '%" title="' +
+      PF_LABEL[p] + "：" + v + " 间（占房间 " + pct.toFixed(1) + "%）" +
+      " · 人气 " + fmtNum(pf[p].heat || 0) + '"></i>';
+  }).join("");
+  // 标签也写百分比，和色块宽度同一口径：房间数在「开播房间」列已有总计，
+  // 这里再写一遍反而要心算才能和条对上。房间数放进悬停提示。
+  const labels = ["douyu", "huya", "bili"].map(p => {
+    const v = pf[p].rooms || 0;
+    if (!v) return "";                       // 与条一致：没开播就不占标签
+    const pct = total ? (v / total) * 100 : 0;
+    return '<i style="color:' + PF_COLOR[p] + '" title="' + PF_LABEL[p] +
+      "：" + v + ' 间">' + PF_LABEL[p].charAt(0) + " " + pct.toFixed(0) + "%</i>";
+  }).join("");
+  return '<div class="bars"><div class="bar">' + seg +
+    '</div><div class="barlabel">' + labels + "</div></div>";
+}
+
+function rankingRows(rows) {
+  if (!rows.length) {
+    return '<tr><td colspan="9"><div class="empty">该筛选条件下暂无数据</div></td></tr>';
+  }
+  return rows.map(row => {
+    const link = "#/game/" + encodeURIComponent(row.game_name);
+    const top3 = row.top3_ratio || 0;
+    const badge = row.badge
+      ? '<span class="badge ' + esc(row.badge.type) + '" title="' +
+        esc(row.badge.reason) + '">' + esc(row.badge.label) + "</span>"
+      : '<span style="color:var(--dim2);font-size:11px">—</span>';
+    const pfTags = ["douyu", "huya", "bili"]
+      .filter(p => (row.platforms[p].rooms || 0) > 0)
+      .map(p => '<span class="pf ' + p + '">' + PF_LABEL[p] + "</span>").join("");
+    return '<tr>' +
+      '<td><div class="rank-cell' + (row.rank <= 3 ? " top3" : "") + '">' +
+        '<span class="rank-no">' + row.rank + "</span>" + deltaCell(row) + "</div></td>" +
+      '<td><div class="game-cell"><a class="game-name" href="' + link + '" title="' +
+        esc(row.game_name) + '" target="_blank" rel="noopener">' + esc(row.game_name) + "</a>" +
+        '<div class="tagrow">' + pfTags +
+        (row.samples > 1 ? '<span class="tag plain">' + row.samples + " 轮均值</span>" : "") +
+        "</div></div></td>" +
+      "<td>" + typeCell(row) + "</td>" +
+      "<td>" + badge + "</td>" +
+      '<td><div class="num big">' + fmtNum(row.rooms) + "</div>" +
+        '<div style="font-size:10px;color:var(--dim2)">峰值 ' +
+        fmtNum(row.peak_rooms) + "</div></td>" +
+      "<td>" + platformBars(row.platforms) + "</td>" +
+      '<td><div class="conc' + (top3 < 0.65 ? " low" : "") + '">' +
+        '<div class="track"><i style="width:' + Math.min(top3 * 100, 100).toFixed(0) +
+        '%"></i></div><span class="num" style="font-size:11px">' +
+        fmtPct(top3, 0) + "</span></div></td>" +
+      '<td style="text-align:right">' + sparkline(row.sparkline) + "</td>" +
+      '<td style="text-align:right"><div class="num big" style="color:var(--up)">' +
+        row.avg_score.toFixed(2) + "</div></td>" +
+      "</tr>";
+  }).join("");
+}
+
+function sortedRows(rows) {
+  const arr = rows.slice();
+  if (state.sortMode === "rooms") {
+    arr.sort((a, b) => b.rooms - a.rooms || b.avg_score - a.avg_score);
+  }
+  return arr;
+}
+
+function rankingTableHead(meta) {
+  const arrow = (mode) => state.sortMode === mode
+    ? '<span class="arrow">▼</span>' : "";
+  // 走势横轴按实际积累的自然日数命名：只有一天数据时说「近 7 天」是在骗人。
+  // 一天数据时列名直接写明「次日才有」，免得看到满列 — 以为是坏了。
+  const sparkDays = (meta && meta.spark_days && meta.spark_days.length) || 0;
+  const sparkHead = sparkDays >= 2
+    ? "近 " + sparkDays + " 天走势"
+    : "走势<br><span style=\"font-weight:400;color:var(--dim2);font-size:10px\">" +
+      "攒满 2 天才有</span>";
+  return "<thead><tr>" +
+    '<th style="width:74px">排名</th>' +
+    "<th>游戏</th>" +
+    '<th style="width:104px">类型</th>' +
+    '<th style="width:92px">黑马勋章</th>' +
+    '<th class="sortable" data-sort="rooms" style="width:96px">开播房间' +
+      arrow("rooms") + "</th>" +
+    '<th style="width:196px">三平台构成</th>' +
+    '<th style="width:96px">Top3 集中度</th>' +
+    '<th style="width:96px;text-align:right">' + sparkHead + "</th>" +
+    '<th class="sortable" data-sort="score" style="width:88px;text-align:right">' +
+      "综合分" + arrow("score") + "</th>" +
+    "</tr></thead>";
+}
+
+function periodLabel(p) {
+  const hit = PERIODS.find(x => x[0] === p);
+  return hit ? hit[1] : p;
+}
+
+/* 基线文案：升降箭头是跟什么比的，必须写在明处。
+   prev-round = 上一轮采集；prev-day = 上一自然日；window-start = 窗口首日。 */
+function baselineText(meta) {
+  if (!meta || !meta.baseline) return "无（首次采集，暂不显示升降）";
+  const scope = meta.baseline_scope;
+  if (scope === "prev-round") return "上一轮 " + fmtShort(meta.baseline);
+  if (scope === "prev-day") return "上一日 " + meta.baseline;
+  if (scope === "window-start") return "窗口首日 " + meta.baseline;
+  return fmtShort(meta.baseline);
+}
+
+async function renderRanking() {
+  const view = document.getElementById("view");
+  view.innerHTML = '<div class="loading">加载榜单…</div>';
+
+  let data;
+  try {
+    data = await getJSON("/api/rankings?period=" + encodeURIComponent(state.period) +
+      "&category=" + encodeURIComponent(state.category));
+  } catch (err) {
+    view.innerHTML = '<div class="empty">加载失败：' + esc(err.message) + "</div>";
+    return;
+  }
+
+  const meta = data.meta || {};
+  renderStatline(meta, { shown: Array.isArray(data.rows) ? data.rows.length : undefined });
+
+  if (meta.empty) {
+    view.innerHTML = '<div class="empty">数据库还没有采集记录，点击右上角「立即手动采集」开始。</div>';
+    return;
+  }
+
+  const pills = PERIODS.map(([k, label]) =>
+    '<div class="pill' + (state.period === k ? " active" : "") +
+    '" data-period="' + k + '">' + label + "</div>").join("");
+  const cats = CATS.map(([k, label]) =>
+    '<div class="pill' + (state.category === k ? " active" : "") +
+    '" data-cat="' + k + '">' + label + "</div>").join("");
+
+  // 「昨天」还没有任何采集时不能显示一张空表了事，要说清是没数据还是没采集
+  const noData = meta.no_data
+    ? '<div class="panel"><div class="empty">' + esc(meta.message ||
+        "该周期还没有采集数据") +
+      "<br><span style=\"font-size:11.5px;color:var(--dim2)\">" +
+      "「昨天」指上一个自然日（00:00–24:00）；跨天对比至少要连续两天各采一轮才会出现。" +
+      "</span></div></div>"
+    : "";
+
+  view.innerHTML =
+    '<div class="toolbar">' +
+      '<div class="pills" id="periodPills">' + pills + "</div>" +
+      '<div class="pills" id="catPills">' + cats + "</div>" +
+      '<div class="hint">已积累 <b>' + meta.days_accumulated + "</b> 天 · <b>" +
+        meta.snapshot_count + "</b> 轮采集 · 本窗口 <b>" + meta.window_snapshots +
+        "</b> 轮 · 对比 " + esc(baselineText(meta)) + "</div>" +
+    "</div>" +
+    noData +
+    (meta.no_data ? "" :
+    '<div class="panel"><table id="rankTable">' + rankingTableHead(meta) +
+      '<tbody id="rankBody">' + rankingRows(sortedRows(data.rows)) + "</tbody>" +
+    "</table></div>") +
+    '<div class="footer"><b>计分口径</b>：' + esc(meta.rules.score) +
+      "<br><b>过滤规则</b>：" + esc(meta.rules.filter) +
+      "<br><b>升降口径</b>：" + esc(meta.rules.delta) +
+      "<br>当前视图：<b>" + esc(periodLabel(state.period)) + "</b> × <b>" +
+      esc((CATS.find(c => c[0] === state.category) || ["", ""])[1]) +
+      "</b> · 共 " + data.count + " 款游戏</div>";
+
+  state.rankings = data;
+
+  document.getElementById("periodPills").addEventListener("click", ev => {
+    const el = ev.target.closest("[data-period]");
+    if (!el) return;
+    state.period = el.dataset.period;
+    renderRanking();
+  });
+  document.getElementById("catPills").addEventListener("click", ev => {
+    const el = ev.target.closest("[data-cat]");
+    if (!el) return;
+    state.category = el.dataset.cat;
+    renderRanking();
+  });
+  view.querySelectorAll("th.sortable").forEach(th => {
+    th.addEventListener("click", () => {
+      state.sortMode = th.dataset.sort;
+      renderRanking();
+    });
+  });
+}
+
+/* ============================================================ 时间线 */
+
+async function renderTimeline() {
+  const view = document.getElementById("view");
+  view.innerHTML = '<div class="loading">加载时间线…</div>';
+
+  let data;
+  try {
+    data = await getJSON("/api/timeline");
+  } catch (err) {
+    view.innerHTML = '<div class="empty">加载失败：' + esc(err.message) + "</div>";
+    return;
+  }
+  renderStatline(null);
+
+  if (!data.events.length) {
+    // 区分两种「空」：一天数据时是「还没有可比对象」，不是「没有异动」
+    const noBase = data.meta && data.meta.baseline_available === false;
+    view.innerHTML = noBase
+      ? '<div class="empty">还没有可对比的历史。<br>' +
+        "异动按「天」判定：现在是第 <b>" + (data.meta.days_accumulated || 1) +
+        "</b> 天数据，明天再采一轮后就会出现「今日 vs 昨日」的排名跃升、" +
+        "新面孔与单机破圈事件。</div>"
+      : '<div class="empty">最近两个自然日里没有达到阈值的异动。<br>' +
+        "爆发飙升需日主分涨 ≥30% 且当天峰值房间 ≥20；" +
+        "新面孔需从第 80 名之外冲进前 30。</div>";
+    return;
+  }
+
+  const focus = data.focus.map(f => {
+    const growth = f.growth_rate;
+    const metric = growth == null
+      ? '<b class="' + ((f.rank_change || 0) > 0 ? "pos" : "neg") + '">' +
+        (f.rank_change > 0 ? "+" + f.rank_change : f.rank_change) + "</b><span>名次变化</span>"
+      : '<b class="' + (growth >= 0 ? "pos" : "neg") + '">' +
+        (growth >= 0 ? "+" : "") + growth.toFixed(0) + "%</b><span>日主分环比</span>";
+    return '<div class="focus-card ' + esc(f.badge_type) + '">' +
+      '<div class="fc-head">' +
+        '<a class="fc-name" href="#/game/' + encodeURIComponent(f.game_name) +
+          '" target="_blank" rel="noopener">' +
+          esc(f.game_name) + "</a>" +
+        '<span class="badge ' + esc(f.badge_type) + '">' + esc(f.badge_label) +
+        "</span></div>" +
+      '<div class="fc-metric">' + metric + "</div>" +
+      '<div class="fc-reason">' + esc(f.reason) + "</div>" +
+      "</div>";
+  }).join("");
+
+  const items = data.events.map(e => {
+    const growth = e.growth_rate == null ? "—"
+      : (e.growth_rate >= 0 ? "+" : "") + e.growth_rate.toFixed(1) + "%";
+    const rc = e.rank_change;
+    const rcHtml = rc == null ? "—"
+      : (rc > 0 ? '<b>▲' + rc + "</b>" : (rc < 0 ? '<b class="neg">▼' +
+        Math.abs(rc) + "</b>" : "—"));
+    return '<div class="tl-item ' + esc(e.badge_type) + '">' +
+      '<div class="tl-time">' + esc(e.day || "") +
+        (e.baseline_day ? '<br><span style="color:var(--dim2)">对比 ' +
+          esc(String(e.baseline_day).slice(5)) + "</span>" : "") + "</div>" +
+      '<div class="tl-body">' +
+        '<div class="tl-top">' +
+          '<a class="tl-game" href="#/game/' + encodeURIComponent(e.game_name) +
+            '" target="_blank" rel="noopener">' +
+            esc(e.game_name) + "</a>" +
+          '<span class="badge ' + esc(e.badge_type) + '">' + esc(e.badge_label) +
+          "</span></div>" +
+        '<div class="tl-reason">' + esc(e.reason) + "</div>" +
+        '<div class="tl-meta"><span>日主分 ' + growth + "</span>" +
+          "<span>排名 " + rcHtml + "</span>" +
+          "<span>采集于 " + esc(fmtShort(e.detected_at)) + "</span>" +
+          (e.baseline_day ? "<span>基线 " + esc(e.baseline_day) + "</span>" : "") +
+          "</div>" +
+      "</div></div>";
+  }).join("");
+
+  view.innerHTML =
+    '<div class="toolbar"><div class="hint">共 <b>' + data.events.length +
+      "</b> 条异动 · 覆盖 <b>" + data.meta.event_days + "</b> 个自然日 · 已积累 <b>" +
+      data.meta.days_accumulated + "</b> 天 · 最新 " +
+      esc(fmtTime(data.meta.collected_at)) + "</div></div>" +
+    '<div class="focus-grid">' + focus + "</div>" +
+    '<div class="card"><div class="card-head"><div class="card-title">异动事件流</div>' +
+      '<div class="hint">按自然日倒序 · 每条都与前一个有数据的日对比</div></div>' +
+      '<div class="tl">' + items + "</div></div>";
+}
+
+/* ============================================================ 异动雷达 */
+
+/* 这一页存在的理由：时间线是「逐日流水」，一条事件第二天就沉下去了。
+   今天没空看，那天的异动就再也翻不到。雷达页把整段窗口翻一遍，并给每条
+   记录一个「起跳日」，所以「哪天动的、离现在几天」永远在视野里。 */
+const RADAR_WINDOWS = [[3, "近 3 天"], [7, "近 7 天"], [14, "近 14 天"]];
+
+/* 已读游标 --------------------------------------------------------------
+   滚动窗口解决了「那天的异动还留在榜上」，但没回答真正的问题：哪一条是
+   我上次看过之后才新进的。三天没看，打开还是 15 条并排，我照样分不清。
+
+   游标只存本地：记下上次查看的末日 end_day，以及当时榜上的 key 集合。
+   必须同时用两个条件，缺一个都会误报：
+     * 只看 key 集合 → 窗口一滚动成员就变，老面孔会被当成新异动；
+     * 只看 end_day → 切 3/7/14 天窗口时成员会变，同样会误报。
+   所以只有 end_day 真的往前走了，才去比对 key 集合。
+
+   key 形如 "rise:游戏名" / "fall:游戏名"：同一款游戏从涨榜掉到跌榜是
+   两件事，不能因为名字出现过就算「看过」。 */
+const RADAR_CURSOR_KEY = "gameheat.radar.cursor.v1";
+
+function radarCursorLoad() {
+  try {
+    const raw = localStorage.getItem(RADAR_CURSOR_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !o.end_day || !Array.isArray(o.seen)) return null;
+    return o;
+  } catch (e) {
+    // 隐私模式禁用 localStorage、或存了半截脏数据：当作没有游标降级，
+    // 绝不因为一个提示功能把整页搞崩。
+    return null;
+  }
+}
+
+function radarCursorSave(cur) {
+  try {
+    localStorage.setItem(RADAR_CURSOR_KEY, JSON.stringify(cur));
+  } catch (e) { /* 存不下就不提示，功能降级 */ }
+}
+
+function moversKeys(data) {
+  const out = [];
+  (data.risers || []).forEach(r => out.push("rise:" + r.game_name));
+  (data.fallers || []).forEach(r => out.push("fall:" + r.game_name));
+  return out;
+}
+
+/* 算出「上次之后新进」的 key 集合。没游标 = 第一次来，一切是基线，
+   不标（否则第一次打开就满屏新标签，反而没有信息量）。 */
+function unseenKeys(data) {
+  const cur = radarCursorLoad();
+  const endDay = (data.meta || {}).end_day || "";
+  if (!cur || !endDay || !(cur.end_day < endDay)) return new Set();
+  const seen = new Set(cur.seen);
+  return new Set(moversKeys(data).filter(k => !seen.has(k)));
+}
+
+function flushRadarSeen() {
+  const p = state.radarSeenPending;
+  if (!p) return;
+  state.radarSeenPending = null;
+  radarCursorSave(p);
+}
+
+/* 导航角标 --------------------------------------------------------------
+   只在雷达页内打标还不够 —— 需求的前提恰恰是「我今天没空打开这个页面」。
+   所以不进门也要能看见：在 tab 上挂一个红点数字。
+
+   这里必须处理「从不进雷达页」的情况：游标只在雷达页里写，那么一个从不
+   点开它的人，游标永远为空，角标也永远不会亮，需求等于没做。所以第一次
+   拉数据时先建立**基线**（记下当前末日与成员），只是不提示 —— 没有对比
+   对象时「新增」没有意义。第二天数据往前走，角标才会亮起来。 */
+const RADAR_BADGE_DAYS = 14;   // 用最大窗口取成员，超集比对不会把老面孔误报成新
+const RADAR_BADGE_THROTTLE = 60000;
+
+function setRadarBadge(n) {
+  const el = document.getElementById("radarUnread");
+  if (!el) return;
+  el.textContent = n > 99 ? "99+" : String(n);
+  el.classList.toggle("on", n > 0);
+}
+
+async function refreshRadarBadge(force) {
+  const now = Date.now();
+  if (!force && now - state.radarBadgeAt < RADAR_BADGE_THROTTLE) return;
+  state.radarBadgeAt = now;
+  let data;
+  try {
+    data = await getJSON("/api/movers?days=" + RADAR_BADGE_DAYS);
+  } catch (e) {
+    return;   // 提示功能失败不该影响主页面，静默跳过
+  }
+  const meta = data.meta || {};
+  if (meta.empty) return;
+  const endDay = meta.end_day || "";
+  if (!endDay) return;
+  const cur = radarCursorLoad();
+  if (!cur) {
+    // 首次访问：只建基线，不提示
+    radarCursorSave({ end_day: endDay, seen: moversKeys(data).slice(-800) });
+    setRadarBadge(0);
+    return;
+  }
+  if (!(cur.end_day < endDay)) { setRadarBadge(0); return; }
+  setRadarBadge(unseenKeys(data).size);
+}
+const BADGE_TEXT = {
+  surge: "爆发飙升", newcomer: "新面孔空降",
+  breakout: "现象级破圈", cooling: "热度回落",
+};
+const radarState = {
+  days: 7,
+  sort: "burst",
+  // 上一次成功取回的 /api/movers 结果（含它对应的窗口）。三个排序轴只改顺序
+  // 不改成员，所以切轴时直接用这份缓存本地重排 —— 不必再等一次约 650ms 的
+  // 请求，页面也就不会先被清空再填回来。
+  data: null,
+  // 请求序号：连点窗口时后发的请求会覆盖先发的，先回来的那份必须作废，
+  // 否则会出现「点了 14 天，最后显示 3 天」。
+  reqSeq: 0,
+};
+
+/* 三个排序轴。绝对增量与相对倍数会给出不同排名，所以不合并成一个分数：
+   大基数上涨（第五人格 1.9%→5.5%，+3.64 个百分点）与小基数爆发（蓝色星原
+   0.04%→0.85%，但房间 ×6.9、名次 146→24）都是真信息，一个加权系数只是在
+   替读者选择看哪个。给三个轴让读者自己切，比藏一个隐式权重诚实。
+
+   默认轴是 burst（爆发倍数），不是 intensity：雷达页回答的是「哪款游戏本身
+   动得最剧烈」，而 intensity 把份额绝对增量配了 55% 权重，等于把「基数大」
+   当成「动得猛」—— 第五人格从 1.9% 涨到 5.5% 拿下第一位，可它的房间只涨
+   2.3 倍；蓝色星原房间 4 间涨到 261 间（×6.9）、名次 146→24，从「几乎没人
+   播」变成榜上第 24，这种从无到有的跳变才是雷达该先给人看的。 */
+const RADAR_SORTS = [
+  ["burst", "爆发倍数", "谁相对自己的起点长得最猛（默认）"],
+  ["intensity", "异动强度", "份额 + 名次 + 体量的加权综合，大基数上涨占优"],
+  ["share", "份额增量", "谁对全网热度的绝对贡献涨得最多"],
+];
+
+function fmtPp(v) {
+  if (v == null) return "—";
+  return (v >= 0 ? "+" : "") + v.toFixed(2);
+}
+
+/* 分数 → 「占全网热度的百分比」文本。
+   口径来自 collector：全体游戏的 composite_score 之和≈100，所以单个分数
+   本身就是百分制份额，1.54 就读作「占全网热度 1.54%」。
+   按量级选精度：小份额给两位小数，否则 0.04 会被四舍五入成 0.0 看着像没有。 */
+function fmtShare(v) {
+  if (v == null) return "—";
+  // 小份额固定两位小数：0.04 若按一位小数会压成 0.0，看着像「没有热度」
+  return (Math.abs(v) < 10 ? v.toFixed(2) : v.toFixed(1)) + "%";
+}
+
+/* 逐日方向：涨 / 跌 / 持平。缺数据的那一天记 0（灰格），不猜方向。 */
+function dayDirs(series) {
+  const dirs = [];
+  for (let i = 1; i < (series || []).length; i++) {
+    const a = series[i - 1], b = series[i];
+    if (a == null || b == null) dirs.push(0);
+    else dirs.push(b > a ? 1 : (b < a ? -1 : 0));
+  }
+  return dirs;
+}
+
+function surgeCell(r, isFall) {
+  // 涨榜看「起跳日」，跌榜看「最深单日跌幅」—— 给一个正在下跌的游戏显示
+  // 它窗口内哪天涨过，只会误导。两栏同一个位置，口径按方向切换。
+  const day = isFall ? r.drop_day : r.surge_day;
+  const delta = isFall ? r.drop_delta_pp : r.surge_delta_pp;
+  const agoDays = isFall ? r.drop_days_ago : r.surge_days_ago;
+  if (day == null) {
+    return '<span class="mvr-day cold"><span class="d">—</span>' +
+      '<span class="ago">' + (isFall ? "窗口内无单日下跌" : "窗口内无跃升") +
+      "</span></span>";
+  }
+  const fresh = agoDays != null && agoDays <= 1;
+  const ago = agoDays === 0 ? "最近一日" : (agoDays + " 个采集日前");
+  // 「是否已回落」由「状态」列统一表达，这里不再重复，避免同一行两处说同一件事
+  return '<span class="mvr-day' + (fresh && !isFall ? " fresh" : " cold") + '">' +
+    '<span class="d">' + esc(String(day).slice(5)) + " " +
+      fmtPp(delta) + " 个百分点</span>" +
+    '<span class="ago">' + esc(ago) + "</span></span>";
+}
+
+function streakCell(r) {
+  const dirs = dayDirs(r.sparkline);
+  const cells = dirs.map(d =>
+    '<i class="cell' + (d > 0 ? " up" : (d < 0 ? " down" : "")) + '"></i>').join("");
+  let txt;
+  if (!r.compare_days) txt = "仅 1 天，无对比";
+  else if (r.streak >= 2 && r.streak_dir > 0) txt = "连涨 " + r.streak + " 天";
+  else if (r.streak >= 2 && r.streak_dir < 0) txt = "连跌 " + r.streak + " 天";
+  else txt = "涨 " + r.up_days + " / 跌 " + r.down_days;
+  return '<div class="mvr-streak">' + cells +
+    '<span class="txt">' + esc(txt) + "</span></div>";
+}
+
+/* 净变化 = 两个时间点的「占全网热度份额」之差，单位是「百分点」。
+   「百分点」是行话（percentage point），普通人读不出量级 —— 0.81 到底算大
+   还是算小？所以这里除了差值，还并排给两个更好懂的量：
+     * 占全网 0.04% → 0.85%：两个端点的绝对值，不用心算就知道现在占多少；
+     * ×22（份额翻了 22 倍）：用倍数表达「相对自己涨了多少」。
+   同一件事的三种写法，按自己习惯的那个读就行。倍数按起点算，起点为 0 时
+   不能除，直接标「从 0 起」而不是编一个「∞」出来。 */
+function shareFold(r) {
+  const a = r.start_score, b = r.end_score;
+  if (a == null || b == null) return null;
+  if (a <= 0) return "从 0 起";
+  return "×" + (b / a).toFixed(b / a >= 10 ? 0 : 1);
+}
+
+function netCell(r) {
+  if (r.is_new) {
+    return '<div class="num big" style="color:var(--up)">新出现</div>' +
+      '<div style="font-size:10px;color:var(--dim2)">当前占全网热度 ' +
+      fmtShare(r.end_score) + "</div>";
+  }
+  if (r.disappeared) {
+    return '<div class="num big" style="color:var(--down)">已消失</div>' +
+      '<div style="font-size:10px;color:var(--dim2)">窗口内最后一天无记录</div>';
+  }
+  const v = r.delta_pp;
+  const color = v > 0 ? "var(--up)" : (v < 0 ? "var(--down)" : "var(--dim)");
+  const fold = shareFold(r);
+  const fromTo = (r.start_score == null || r.end_score == null) ? ""
+    : '<div style="font-size:10px;color:var(--dim2)">占全网 ' +
+      fmtShare(r.start_score) + " → " + fmtShare(r.end_score) +
+      (fold == null ? "" : ' <span style="color:var(--dim)">' + esc(fold) +
+        "</span>") + "</div>";
+  return '<div class="num big" style="color:' + color + '">' + fmtPp(v) +
+    '<span class="mvr-unit"> 个百分点</span></div>' + fromTo;
+}
+
+function eventCell(r) {
+  const ev = r.events;
+  if (!ev || !ev.last_event_day) {
+    return '<span class="mvr-ev"><span class="none">窗口内无</span></span>';
+  }
+  const kinds = (ev.kinds || []).map(k =>
+    '<span class="badge ' + esc(k) + '">' + esc(BADGE_TEXT[k] || k) +
+    "</span>").join("");
+  return '<div class="mvr-ev"><span class="when">' +
+    esc(String(ev.last_event_day).slice(5)) +
+    (ev.event_count > 1 ? " · 共 " + ev.event_count + " 次" : "") +
+    '</span><div style="display:flex;gap:4px;flex-wrap:wrap">' + kinds +
+    "</div></div>";
+}
+
+/* 异动强度 0~100：份额变化 55% + 名次跃升 35% + 体量增长 10%。
+   后端排序就用它，所以必须在行里显示 —— 否则「为什么蓝色星原排在第五人格
+   后面」无从解释。数字 + 一条底色条，条长即强度，扫一眼就知道谁最猛。 */
+function intensityCell(r) {
+  const v = r.intensity;
+  if (v == null) return '<span class="mvr-int none">—</span>';
+  const tone = v >= 40 ? "hot" : (v >= 20 ? "warm" : "cool");
+  const w = Math.max(2, Math.min(100, v));
+  return '<div class="mvr-int ' + tone + '" title="份额变化×0.55 + 名次跃升×0.35 + 体量增长×0.10">' +
+    '<div class="v">' + v.toFixed(1) + "</div>" +
+    '<div class="bar"><i style="width:' + w + '%"></i></div></div>';
+}
+
+/* 爆发倍数：谁相对自己的起点长得最猛。与「份额增量」是两个轴 ——
+   大基数上涨（第五人格 1.9%→5.5%，+3.64 个百分点）在这里只有 2.32 倍，
+   小基数爆发（蓝色星原 0.04%→0.85%）却有 6.94 倍。两列并排摆出来，
+   「它为什么排在这个位置」就不用争论排序口径了。
+   倍数无单位，不能读成百分比；算不出来时明确标「—」而不是 0。 */
+function burstCell(r) {
+  const b = r.burst_ratio;
+  if (b == null) {
+    return '<span class="mvr-burst none" title="起点不足 1 间房、或缺首末日名次，无法计算倍数">—</span>';
+  }
+  const tone = b >= 10 ? "hot" : (b >= 3 ? "warm" : "cool");
+  const rg = r.rooms_growth;
+  const detail = (rg == null ? "名次跃升" : "房间 " + rg.toFixed(1) + "×");
+  return '<div class="mvr-burst ' + tone + '" title="' + esc(detail) +
+    '；取房间倍数与名次倍数中的较大者">' +
+    '<div class="v">' + b.toFixed(1) + '<span class="x">×</span></div>' +
+    '<div class="d">' + esc(detail) + "</div></div>";
+}
+
+/* 状态列：把「这条异动现在是什么状态」放在独立一列。
+   过去这些标签贴在游戏名右边，名字长的时候标签被挤出可视区，短的时候
+   又和名字黏在一起，两种都难扫。独立成列后纵向堆叠，多标签也不互相挤压。
+
+   一条记录可能同时有「数据状态」和「本地已读状态」，所以这里不止一个标签：
+     * 数据状态（口径唯一，按优先级取一个）：新出现 / 已消失 / 起跳后回落 / 刚起跳
+     * 本地状态：上次之后新进 —— 与数据状态正交，可以共存。
+   没有状态就明确写「—」，不留空白让人怀疑列坏了。 */
+function stateCell(r, isFall, seenKeys) {
+  const tags = [];
+  if (r.is_new) tags.push('<span class="mvr-tag new">新出现</span>');
+  else if (r.disappeared) tags.push('<span class="mvr-tag gone">已消失</span>');
+  else if (isFall) {
+    // 跌榜不套用「起跳」口径：给它标「刚起跳」只会误导
+    if (r.streak_dir < 0 && r.streak >= 2) {
+      tags.push('<span class="mvr-tag gone">连跌 ' + r.streak + " 天</span>");
+    }
+  } else if (r.rebounded) tags.push('<span class="mvr-tag rebound">起跳后回落</span>');
+  else if (r.surge_days_ago === 0) tags.push('<span class="mvr-tag fresh">刚起跳</span>');
+  else if (r.still_rising) tags.push('<span class="mvr-tag rising">仍在涨</span>');
+
+  const kKey = (isFall ? "fall:" : "rise:") + r.game_name;
+  if (seenKeys && seenKeys.has(kKey)) {
+    tags.push('<span class="mvr-tag unseen">上次之后新进</span>');
+  }
+  if (!tags.length) return '<div class="mvr-state"><span class="none">—</span></div>';
+  return '<div class="mvr-state">' + tags.join("") + "</div>";
+}
+
+function radarRows(rows, kind, unseen) {
+  if (!rows.length) {
+    return '<tr><td colspan="12"><div class="empty">该窗口内没有达到阈值的' +
+      (kind === "fall" ? "下跌" : "上涨") + "异动</div></td></tr>";
+  }
+  const seenKeys = unseen || new Set();
+  return rows.map(r => {
+    const link = "#/game/" + encodeURIComponent(r.game_name);
+    const isFall = kind === "fall";
+    const rc = r.rank_change;
+    const rcHtml = rc == null ? ""
+      : ' <span style="font-size:10px;color:' +
+        (rc > 0 ? "var(--up)" : "var(--down)") + '">' +
+        (rc > 0 ? "▲" + rc : "▼" + Math.abs(rc)) + " 名</span>";
+    return "<tr>" +
+      '<td><div class="game-cell"><a class="game-name" href="' + link +
+        '" title="' + esc(r.game_name) + '" target="_blank" rel="noopener">' + esc(r.game_name) + "</a>" +
+        "</div></td>" +
+      "<td>" + typeCell(r) + "</td>" +
+      "<td>" + stateCell(r, isFall, seenKeys) + "</td>" +
+      "<td>" + intensityCell(r) + "</td>" +
+      "<td>" + netCell(r) + rcHtml + "</td>" +
+      "<td>" + burstCell(r) + "</td>" +
+      "<td>" + surgeCell(r, isFall) + "</td>" +
+      "<td>" + streakCell(r) + "</td>" +
+      '<td style="text-align:right">' + sparkline(r.sparkline) + "</td>" +
+      "<td>" + eventCell(r) + "</td>" +
+      '<td style="text-align:right"><div class="num big">' +
+        (r.end_score == null ? "—" : r.end_score.toFixed(2)) + "</div>" +
+        (r.end_rank ? '<div style="font-size:10px;color:var(--dim2)">第 ' +
+          r.end_rank + " 名</div>" : "") + "</td>" +
+      // 归因按钮就地弹模态框，不跳页：雷达页的价值是横向扫表，
+      // 点进去再返回会丢掉排序与滚动位置。
+      // 「今天已有报告」用 class=done 高亮 —— 让人一眼看出哪些已经查过。
+      '<td style="text-align:right"><button class="mvr-ai' +
+        (aiState.explained.has(r.game_name) ? " done" : "") +
+        '" data-ai="' + esc(r.game_name) + '" title="' +
+        (aiState.explained.has(r.game_name)
+          ? "今天已有归因报告，点击查看" : "联网检索这款游戏的异动原因") +
+        '">✨ 归因</button></td>' +
+      "</tr>";
+  }).join("");
+}
+
+function radarHead(isFall) {
+  return "<thead><tr>" +
+    "<th>游戏</th>" +
+    '<th style="width:104px">类型</th>' +
+    '<th style="width:112px">状态</th>' +
+    '<th style="width:86px">异动强度</th>' +
+    // 净变化与爆发倍数必须相邻：它们是同一件事的两个轴（绝对增量 / 相对倍数），
+    // 隔开摆就没法横向对照「+3.64 但只有 2.3 倍」和「+0.81 却有 6.9 倍」。
+    // 「百分点」是专业单位，挂在表头小注里，并在 title 里用一句人话解释 ——
+    // 否则读者看到「+0.81」不知道这算大还是算小。
+    '<th style="width:118px" title="占全网热度的份额差。全体游戏的份额加起来约 100%，' +
+      '某游戏从 0.04% 涨到 0.85% 就是 +0.81 个百分点。数值下方还给出倍数与起止份额。' +
+      '">净变化<span class="th-sub">百分点 · 悬停看解释</span></th>' +
+    '<th style="width:80px">爆发倍数</th>' +
+    '<th style="width:150px">' + (isFall ? "最深单日跌幅" : "起跳日") + "</th>" +
+    '<th style="width:150px">持续性</th>' +
+    '<th style="width:96px;text-align:right">走势</th>' +
+    '<th style="width:130px">最近一次异动</th>' +
+    '<th style="width:92px;text-align:right">当前分</th>' +
+    '<th style="width:72px;text-align:right">AI</th>' +
+    "</tr></thead>";
+}
+
+/* 强度榜图的标题跟着排序轴变：图里画的量就是标题说的量，两者不能脱节。 */
+function radarBarsTitle() {
+  const label = (RADAR_SORTS.find(s => s[0] === radarState.sort) || [])[1] || "爆发倍数";
+  return label + "榜（前 12）";
+}
+
+/* 按当前排序轴取出用于画图的数值、文案与配色。
+   三个轴的单位完全不同（分 / 个百分点 / 倍），所以取值的逻辑必须集中在一处，
+   图、表头、提示文案才不会各写一套口径而互相矛盾。 */
+function radarAxisValue(r) {
+  if (radarState.sort === "share") {
+    return { v: r.delta_pp, text: fmtPp(r.delta_pp) + " 个百分点",
+             unit: "个百分点" };
+  }
+  if (radarState.sort === "burst") {
+    const b = r.burst_ratio;
+    return { v: b, text: b == null ? "—" : b.toFixed(1) + "×", unit: "倍" };
+  }
+  return { v: r.intensity, text: r.intensity == null ? "—" : r.intensity.toFixed(1),
+           unit: "分" };
+}
+
+function radarBarColor(v) {
+  const a = Math.abs(v || 0);
+  return radarState.sort === "burst"
+    ? (a >= 10 ? "#ff8a4c" : (a >= 3 ? "#ffb020" : "#3a4a5c"))
+    : (a >= 40 ? "#ff8a4c" : (a >= 20 ? "#ffb020" : "#3a4a5c"));
+}
+
+/* 雷达页的两张图。统一在这里构建，是因为它们共用一次请求返回的同一批行、
+   同一个排序轴：分成两个函数取数据，迟早会出现「图按强度画、表按份额排」。 */
+function drawRadarCharts(data, meta) {
+  const rows = (data.risers || []).slice();
+
+  // ---- 强度榜：只画前 12 条
+  const top = rows.slice(0, 12).map(r => {
+    const av = radarAxisValue(r);
+    return {
+      label: r.game_name,
+      value: av.v || 0,
+      text: av.text,
+      color: radarBarColor(av.v),
+      href: "#/game/" + encodeURIComponent(r.game_name),
+      tip: r.game_name + "\n" + radarBarsTitle() + "：" + av.text +
+        (r.end_score == null ? "" : "\n当前占全网热度 " + fmtShare(r.end_score)) +
+        (r.burst_ratio == null ? "" : "\n爆发倍数 " + r.burst_ratio.toFixed(1) + "×"),
+    };
+  });
+  const barsHost = document.getElementById("radarBars");
+  if (barsHost) {
+    trackChart(drawBarsChart(barsHost, {
+      rows: top,
+      rowH: 26,
+      labelW: 106,
+      emptyText: "该窗口内没有达到阈值的异动，画不出强度榜",
+    }));
+  }
+
+  // ---- 散点：份额增量 × 名次跃升，气泡 = 爆发倍数
+  const pts = rows.map(r => {
+    const y = r.rank_change;   // 正数 = 名次上升（数字变小），向上更强
+    return {
+      name: r.game_name,
+      x: r.delta_pp == null ? null : r.delta_pp,
+      // 名次没动（或缺名次）时压在 0 线上，不要甩到图外
+      y: y == null ? 0 : y,
+      r: r.burst_ratio == null ? 1 : r.burst_ratio,
+      color: radarBarColor(r.intensity),
+      href: "#/game/" + encodeURIComponent(r.game_name),
+      tip: r.game_name +
+        "\n净变化 " + fmtPp(r.delta_pp) + " 个百分点" +
+        (r.start_score == null ? "" : "（" + fmtShare(r.start_score) +
+          " → " + fmtShare(r.end_score) + "）") +
+        "\n名次 " + (r.start_rank || "—") + " → " + (r.end_rank || "—") +
+        (y == null ? "" : "（" + (y > 0 ? "上升 " + y : (y < 0 ? "下降 " +
+          Math.abs(y) : "未变")) + " 位）") +
+        "\n爆发倍数 " + (r.burst_ratio == null ? "—" : r.burst_ratio.toFixed(1) + "×"),
+    };
+  }).filter(p => p.x != null);
+
+  const scHost = document.getElementById("radarScatter");
+  if (scHost) {
+    trackChart(drawScatterChart(scHost, {
+      points: pts,
+      height: 320,
+      xTitle: "净变化（百分点）",
+      yTitle: "名次跃升（位）",
+      emptyText: "该窗口内没有可比较的份额增量",
+    }));
+  }
+}
+
+/* 三个排序轴只改变行序、不改变成员集合：后端返回的每一行里，delta_pp /
+   intensity / burst_ratio 三个数值都已经算好。所以切轴不必再问一次后端，
+   本地按与后端逐条相同的 key 重排即可 —— 0 请求、0 等待。
+
+   唯一的例外是返回被 limit 截断（meta.risers_truncated）。那时「子集排序
+   取前 N」和「全量排序取前 N」不是一回事，必须重新请求，否则名次会与后端
+   对不上。条件不满足就退回请求，不硬撑。 */
+const MOVERS_SORT_KEYS = {
+  // 对应 server.py 的 _key_intensity：新面孔/已消失额外 0.5 分优先
+  intensity: r => {
+    const v = typeof r.intensity === "number" && isFinite(r.intensity)
+      ? r.intensity : 0;
+    return [-(v + (r.is_new || r.disappeared ? 0.5 : 0)), r.game_name];
+  },
+  // 对应 _key_share：份额净变化的绝对值降序
+  share: r => {
+    const v = typeof r.delta_pp === "number" && isFinite(r.delta_pp)
+      ? r.delta_pp : 0;
+    return [-Math.abs(v), r.game_name];
+  },
+  // 对应 _key_burst：(算不出来, -倍数, 名字) —— 算不出来的排最后而不是当 0，
+  // 「无法衡量」和「倍数 = 0」不是同一件事
+  burst: r => {
+    const b = typeof r.burst_ratio === "number" && isFinite(r.burst_ratio)
+      ? r.burst_ratio : null;
+    return [b == null ? 1 : 0, b == null ? 0 : -b, r.game_name];
+  },
+};
+
+/* 逐字段比较。不能直接 a < b 比数组 —— 那会退化成字符串比较，「10」<「9」。 */
+function cmpSortKey(a, b) {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] < b[i]) return -1;
+    if (a[i] > b[i]) return 1;
+  }
+  return 0;
+}
+
+function orderMoversLocal(rows, sort) {
+  const keyOf = MOVERS_SORT_KEYS[sort] || MOVERS_SORT_KEYS.burst;
+  // 先 slice：缓存里那份数组的顺序不能被本地重排改掉，否则切回上一个轴就对不上
+  return rows.slice().sort((x, y) => cmpSortKey(keyOf(x), keyOf(y)));
+}
+
+async function renderRadar(opts) {
+  const force = !!(opts && opts.force);
+  const view = document.getElementById("view");
+  // 屏幕上的雷达内容用这个 id 认：切窗口 / 标记已读时它还在，
+  // 意味着「页内切换」，此时不清屏、不显示加载态。
+  const onScreen = !!view.querySelector("#radarSortPills");
+  const cache = radarState.data;
+  const cachedOk = !force && cache && cache.days === radarState.days;
+
+  if (cachedOk) {
+    // 有同一窗口的缓存：先按缓存秒画（切回雷达页时立即可见），
+    // 再从别的页进来时后台静默刷新一次，界面不会被清空。
+    renderStatline(null);
+    paintRadar(cache.payload);
+    if (!onScreen) refreshRadarSilent(radarState.days);
+    return;
+  }
+
+  // 切窗口必须重新请求：不同窗口的成员集合不同，本地算不出来。
+  // 页内切换不显示加载态 —— 保留旧内容（只压暗）直到新数据回来，这才是不黑屏。
+  const days = radarState.days;
+  const seq = ++radarState.reqSeq;   // 抢占：先发的请求回来也作废
+  if (onScreen) {
+    view.classList.add("soft-busy");
+  } else {
+    view.innerHTML = '<div class="loading">加载异动雷达…</div>';
+  }
+  let data;
+  try {
+    data = await getJSON("/api/movers?days=" + days +
+      "&sort=" + encodeURIComponent(radarState.sort));
+  } catch (err) {
+    if (seq !== radarState.reqSeq) return;
+    view.classList.remove("soft-busy");
+    if (onScreen) {
+      // 页内失败不把已压暗的旧榜换成错误页：那一份仍然是有用的旧信息。
+      // 窗口值回滚，pill 跟着回到真正显示着的那个窗口。
+      if (cache) {
+        radarState.days = cache.days;
+        markRadarPills();
+      }
+      toast("切换到 " + days + " 天窗口失败：" + err.message);
+    } else {
+      view.innerHTML = '<div class="empty">加载失败：' + esc(err.message) + "</div>";
+    }
+    return;
+  }
+  if (seq !== radarState.reqSeq || radarState.days !== days) return;
+  radarState.data = { days: days, payload: data };
+  view.classList.remove("soft-busy");
+  renderStatline(null);
+  paintRadar(data);
+}
+
+/* 把窗口/排序 pills 的 active 就地切到 state。点击反馈不再等数据回来 ——
+   请求那几百毫秒里，用户至少能看到自己点中的那颗已经亮了。 */
+function markRadarPills() {
+  document.querySelectorAll("#radarPills [data-days]").forEach(el => {
+    el.classList.toggle("active", Number(el.dataset.days) === radarState.days);
+  });
+  document.querySelectorAll("#radarSortPills [data-sort]").forEach(el => {
+    el.classList.toggle("active", el.dataset.sort === radarState.sort);
+  });
+}
+
+/* 后台静默刷新：屏幕上已有可用内容时不打断它，数据回来再整体替换。
+   失败就什么都不做 —— 屏幕上那份旧内容仍然可用，不该因为一次刷新失败
+   把用户正在看的东西换成错误提示。 */
+async function refreshRadarSilent(days) {
+  let data;
+  try {
+    data = await getJSON("/api/movers?days=" + days +
+      "&sort=" + encodeURIComponent(radarState.sort));
+  } catch (e) {
+    return;
+  }
+  // 请求期间用户可能切了窗口或离开了雷达页，那份响应就作废
+  if (radarState.days !== days) return;
+  if (!document.getElementById("radarSortPills")) return;
+  radarState.data = { days: days, payload: data };
+  paintRadar(data);
+}
+
+/* 把一份 /api/movers 结果按当前排序轴画出来。切轴只调这个函数、不走网络 ——
+   这是本页最大的那个「黑一下」的根治办法。 */
+function paintRadar(raw) {
+  const view = document.getElementById("view");
+  const rawMeta = raw.meta || {};
+  const sort = radarState.sort;
+  // meta 是缓存里的同一个对象：就地改它会让「切回上一个轴」读到自己写坏的值。
+  // 这里造一份带当前轴文案的副本，footer 与图表标题才不会继续显示上一个轴
+  // 的解释 —— 那比闪一下更糟，是给读者错误信息。
+  const meta = Object.assign({}, rawMeta, {
+    sort: sort,
+    sort_label: (rawMeta.sort_labels && rawMeta.sort_labels[sort]) ||
+      rawMeta.sort_label,
+    rules: Object.assign({}, rawMeta.rules, {
+      sort: (rawMeta.sort_rules && rawMeta.sort_rules[sort]) ||
+        (rawMeta.rules || {}).sort,
+    }),
+  });
+  const data = Object.assign({}, raw, {
+    meta: meta,
+    risers: orderMoversLocal(raw.risers || [], sort),
+    fallers: orderMoversLocal(raw.fallers || [], sort),
+  });
+  // 旧图表的 DOM 马上要被替换，重绘队列里的闭包指向已脱离文档的节点
+  state.chartRedraws = [];
+
+  const pills = RADAR_WINDOWS.map(([d, label]) =>
+    '<div class="pill' + (radarState.days === d ? " active" : "") +
+    '" data-days="' + d + '">' + label + "</div>").join("");
+
+  const sortPills = RADAR_SORTS.map(([v, label, tip]) =>
+    '<div class="pill' + (radarState.sort === v ? " active" : "") +
+    '" data-sort="' + v + '" title="' + esc(tip) + '">' + label + "</div>").join("");
+
+  if (meta.empty) {
+    view.innerHTML = '<div class="toolbar"><div class="pills">' + pills +
+      "</div></div>" +
+      '<div class="empty">' + esc(meta.message || "数据不足") +
+      "<br><span style=\"font-size:11.5px;color:var(--dim2)\">" +
+      "多日异动至少要两个自然日各有一轮采集才能判定。</span></div>";
+    bindRadarPills();
+    return;
+  }
+
+  const winLabel = esc(String(meta.start_day || "").slice(5)) + " → " +
+    esc(String(meta.end_day || "").slice(5));
+  const degraded = meta.degraded
+    ? " · <span style=\"color:var(--warn)\">库中只有 " + meta.window_span +
+      " 天，已按实际天数计算</span>"
+    : "";
+
+  const unseen = unseenKeys(data);
+
+  view.innerHTML =
+    '<div class="toolbar">' +
+      '<div class="pills" id="radarPills">' + pills + "</div>" +
+      '<div class="hint">窗口 <b>' + winLabel + "</b>（" + meta.window_span +
+        " 天）· 已积累 <b>" + meta.days_available + "</b> 天 · 入榜门槛 <b>" +
+        meta.min_delta.toFixed(2) + "</b> 个百分点（占全网热度的份额差）" +
+        degraded + "</div>" +
+    "</div>" +
+    '<div class="toolbar">' +
+      '<div class="pills" id="radarSortPills">' + sortPills + "</div>" +
+      '<div class="hint">当前排序：<b>' + esc(meta.sort_label || "爆发倍数") +
+        "</b> " + esc((RADAR_SORTS.find(s => s[0] === radarState.sort) || [])[2] || "") +
+        "</div>" +
+    "</div>" +
+    radarNewbarHtml(meta, unseen) +
+    '<div class="mvr-note">' +
+      "这里不只看「今天 vs 昨天」。整段窗口里每一天都参与计算：" +
+      "行内的 <span class=\"kw\">起跳日</span> 指出单日跃升最猛的是哪天、" +
+      "距今几个采集日；即使之后回落，只要有达标跃升仍留在榜上 —— " +
+      "<b>所以某天没空看，那天起跳的游戏不会在第二天消失</b>。" +
+      "<br>默认按 <span class=\"kw\">爆发倍数</span> 排 —— 即「相对自己起点长了几倍」，" +
+      "所以从边缘冲上来的会靠前：蓝色星原房间 4 间→261 间（×6.9）、" +
+      "名次 146→24，排在最前；第五人格虽然净变化 +3.64 个百分点最大，" +
+      "但它本来就在第 9 名、只是涨到第 4 名（×2.3），倍数上排不到前面。" +
+      "<br>想反过来看「谁对全网热度的贡献涨得最多」，切到 " +
+      "<span class=\"kw\">份额增量</span>；想看混合打分切 " +
+      "<span class=\"kw\">异动强度</span>。三个轴回答三个不同的问题，" +
+      "任何一个单独拿出来都会偏袒某一类异动，所以都摆出来让你自己切。" +
+    "</div>" +
+    '<div class="radar-charts">' +
+      '<div class="card"><div class="card-head">' +
+        '<div class="card-title">' + esc(radarBarsTitle()) + "</div>" +
+        '<div class="hint">条长按当前排序轴归一化 · 点条看详情</div>' +
+      '</div><div class="rc-box" id="radarBars"></div></div>' +
+      '<div class="card"><div class="card-head">' +
+        '<div class="card-title">份额增量 × 名次跃升</div>' +
+        '<div class="hint">气泡大小 = 爆发倍数 · 右上角是全面爆发</div>' +
+      '</div><div class="rc-box" id="radarScatter"></div></div>' +
+    "</div>" +
+    '<div class="card"><div class="card-head">' +
+      '<div class="card-title">上升异动（' + data.meta.risers_total + "）</div>" +
+      '<div class="hint">按 <b>' + esc(meta.sort_label || "爆发倍数") + "</b> 由强到弱</div>" +
+    "</div>" +
+    '<div class="panel" style="margin:0"><table>' + radarHead(false) +
+      "<tbody>" + radarRows(data.risers, "rise", unseen) + "</tbody></table></div></div>" +
+    '<details class="mvr-fold"><summary>下跌与消失' +
+      '<span class="summary-cnt">' + data.meta.fallers_total + " 项</span></summary>" +
+      '<div class="panel"><table>' + radarHead(true) +
+      "<tbody>" + radarRows(data.fallers, "fall", unseen) + "</tbody></table></div></details>" +
+    '<div class="footer"><b>窗口口径</b>：' + esc(meta.rules.window) +
+      "<br><b>排序</b>：" + esc(meta.rules.sort) +
+      "<br><b>入榜阈值</b>：" + esc(meta.rules.threshold) +
+      "<br><b>体量门槛</b>：" + esc(meta.rules.min_rooms) +
+      "<br><b>小基数</b>：" + esc(meta.rules.low_base) +
+      "<br><b>净变化</b>：这款游戏「占全网热度的份额」涨了或跌了多少。单位是" +
+      "「百分点」—— 全体游戏的份额加起来约 100%，某款从 0.04% 涨到 0.85%，" +
+      "差 0.81 个百分点。行内还给出两个更好懂的读法：起止份额（占全网 0.04% → " +
+      "0.85%）和倍数（×22，即份额翻了 22 倍）。看哪个顺眼就用哪个。" +
+      "<br><b>爆发倍数</b>：" + esc(meta.rules.burst) +
+      "<br><b>「N 个采集日前」</b>指窗口内间隔的有数据自然日数，不是日历天数 —" +
+      " 中间断采的日子不计入。</div>";
+
+  // 不在这一页立刻算已读：否则高亮刚出现就被抹掉，用户根本没机会看。
+  // 只记下待提交的游标，离开雷达页时再落盘。
+  const prevSeed = radarCursorLoad();
+  const curKeys = moversKeys(data);
+  const endDay = meta.end_day || "";
+  const mergedSeen = prevSeed
+    // 与旧游标取并集：切 3/7/14 天窗口时成员不同，若只存当前窗口的子集，
+    // 明天比对时会把别的窗口里的老面孔误判成新进。
+    ? Array.from(new Set(prevSeed.seen.concat(curKeys)))
+    : curKeys;
+  state.radarSeenPending = {
+    end_day: (prevSeed && prevSeed.end_day > endDay) ? prevSeed.end_day : endDay,
+    // 上限截断：游标是用来判「见过没有」，留太长没有价值，只防无限增长
+    seen: mergedSeen.slice(-800),
+  };
+
+  const ack = document.getElementById("radarAck");
+  if (ack) {
+    ack.addEventListener("click", () => {
+      flushRadarSeen();
+      renderRadar();
+      toast("已记为看过，下次只提示新进");
+    });
+  }
+
+  bindRadarPills();
+  drawRadarCharts(data, meta);
+  // 「已分析」标记异步补上：它是纯装饰信息，不该挡住榜单的绘制。
+  // 缓存命中路径和正常路径都会走到这里，所以挂在这一个地方就够。
+  loadExplained().then(markRadarAiButtons).catch(() => {});
+}
+
+/* 顶部提醒条：只在「末日真的往前走了」时出现。
+   第一次访问没有基线，不提示 —— 否则打开就满屏新标签，等于没信息。 */
+function radarNewbarHtml(meta, unseen) {
+  const cur = radarCursorLoad();
+  const endDay = meta.end_day || "";
+  if (!cur || !endDay || !(cur.end_day < endDay)) return "";
+  const n = unseen.size;
+  if (!n) {
+    return '<div class="mvr-newbar"><span class="ico">✓</span>' +
+      "数据已更新到 <b>" + esc(String(endDay).slice(5)) + "</b>，" +
+      '<span class="sub">本次没有新进榜的异动</span></div>';
+  }
+  return '<div class="mvr-newbar"><span class="ico">🔔</span>' +
+    "自你上次查看（<b>" + esc(String(cur.end_day).slice(5)) + "</b>）之后，" +
+    "新进 <b>" + n + "</b> 条异动，" +
+    '<span class="sub">已在下方用紫色标签标出</span>' +
+    '<span class="ack" id="radarAck">标记已读</span></div>';
+}
+
+function bindRadarPills() {
+  const box = document.getElementById("radarPills");
+  if (box) {
+    box.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-days]");
+      if (!el) return;
+      const next = Number(el.dataset.days);
+      if (next === radarState.days) return;
+      radarState.days = next;
+      // 先亮 pill 再取数：请求那几百毫秒里用户能看到自己点中了什么，
+      // 而不是「点了没反应、然后整页黑掉再回来」。
+      markRadarPills();
+      renderRadar();
+    });
+  }
+  // 排序轴与时间窗口分开绑：两者可以任意组合，但要各自维护自己的 active 态，
+  // 绑在同一个容器上会让「点 7 天」也重建排序 pills，白白闪一下。
+  const sortBox = document.getElementById("radarSortPills");
+  if (sortBox) {
+    sortBox.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-sort]");
+      if (!el) return;
+      const next = el.dataset.sort;
+      if (next === radarState.sort) return;   // 点当前项不必重排整页
+      radarState.sort = next;
+      markRadarPills();   // 截断回退要等请求，pill 先亮，别让点击看着像没生效
+      /* 切轴在这里就地重排，不再走 renderRadar() 的取数分支 —— 三个轴只改
+         行序、不改成员，后端返回的每行都带着三个轴的数值，本地排一遍是几
+         毫秒的同步字符串拼接。原来的写法要等一次约 650ms 的请求，期间整页
+         被换成「加载异动雷达…」，这才是「点一下整页黑一下」的真正原因。
+
+         只有一种情况不能本地排：返回被 limit 截断。那时后端排的是全量取前
+         N，本地只有前 N 行，排出来的名次会与后端不一致。宁可爱一次请求，
+         也不要给读者一个错的榜。 */
+      const cache = radarState.data;
+      const meta = (cache && cache.payload && cache.payload.meta) || {};
+      if (cache && cache.days === radarState.days &&
+          !meta.risers_truncated && !meta.fallers_truncated) {
+        paintRadar(cache.payload);
+      } else {
+        renderRadar({ force: true });
+      }
+    });
+  }
+}
+
+/* ============================================================ SVG 图表层 */
+
+/* 为什么手写 SVG，而不再用图表库：
+   1. 之前依赖 cdn.jsdelivr.net 上的 chart.js@4。内网/离线时脚本拿不到，
+      所有图表退化成一块空白 —— 而「空白图」和「没有数据」在视觉上无法区分，
+      这是最糟的失败模式；
+   2. 这几张图的需求很窄（折线、横向条、散点），每种不到百行就画得完，
+      为它挂一个 200KB 的库并不划算，还多一个要跟版本的外部依赖；
+   3. 自家 SVG 能直接控制断点、双轴、气泡大小和悬停层，不必绕库的配置模型。
+   参考的另一个同类看板同样是零依赖手写 SVG，取舍相同。 */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgEl(tag, attrs, text) {
+  const el = document.createElementNS(SVG_NS, tag);
+  if (attrs) {
+    for (const k in attrs) {
+      if (attrs[k] != null) el.setAttribute(k, attrs[k]);
+    }
+  }
+  if (text != null) el.textContent = String(text);
+  return el;
+}
+
+/* 把 [lo,hi] 扩成好读的整数刻度（1/2/5×10^n 步长）。
+   为什么要扩：直接用原始 min/max 当轴端点，刻度会变成 0.0373 / 0.7421 这种
+   读不出意义的数字，而且最外层的点会紧贴边框。 */
+function niceScale(lo, hi, tickCount) {
+  const n = tickCount || 4;
+  if (!isFinite(lo) || !isFinite(hi)) return { lo: 0, hi: 1, ticks: [0, 0.5, 1] };
+  if (lo === hi) {
+    // 全部数据相同的极端情形：给上下留白，否则线贴着边框看不出是水平线
+    const pad = Math.abs(lo) * 0.1 || 1;
+    lo -= pad;
+    hi += pad;
+  }
+  const raw = (hi - lo) / n;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const nlo = Math.floor(lo / step) * step;
+  const nhi = Math.ceil(hi / step) * step;
+  const ticks = [];
+  // 用 round 消掉 0.1+0.2 这类浮点尾巴，否则刻度会显示成 0.30000000000000004
+  for (let v = nlo; v <= nhi + step * 1e-6; v += step) {
+    ticks.push(Math.round(v / step) * step);
+  }
+  return { lo: nlo, hi: nhi, ticks };
+}
+
+/* 折线：带断点、可多轴。返回一个 redraw 函数（resize 时重建用）。
+   spec = {
+     labels: ["11-27", ...],
+     series: [{ name, color, values:[num|null...], axis, dash, width, dashed }],
+     axes:   { main:{cb,title}, rank:{cb,title,reverse,side:"right"} },
+     height, yTitle, tipTitle(i) -> string, emptyText
+   }
+   缺数据（null/NaN）就断开，不插值 —— 「没开播」不是「热度归零」。 */
+function drawLineChart(host, spec) {
+  if (!host) return null;
+  host.innerHTML = "";
+  const labels = spec.labels || [];
+  const allSeries = spec.series || [];
+  const series = allSeries.filter(s => s && !s.hidden);
+  const W = Math.max(280, host.clientWidth || 660);
+  const H = Math.max(130, spec.height || host.clientHeight || 320);
+
+  if (!labels.length || !series.length) {
+    host.innerHTML = '<div class="chart-empty">' +
+      esc(spec.emptyText || "没有可画的数据") + "</div>";
+    return null;
+  }
+
+  const padT = 14, padB = 28, padL = 52, padR = 52;
+  const plotW = Math.max(20, W - padL - padR);
+  const plotH = Math.max(20, H - padT - padB);
+  const lastIdx = Math.max(1, labels.length - 1);
+  const xAt = i => (labels.length === 1
+    ? padL + plotW / 2
+    : padL + (plotW * i) / lastIdx);
+
+  // 按 axis 分组各自算量程：百分制与房间数差几个数量级，共轴会把小量纲压平
+  const axisSpec = spec.axes || {};
+  const axisIds = [];
+  series.forEach(s => {
+    const a = s.axis || "main";
+    if (axisIds.indexOf(a) < 0) axisIds.push(a);
+  });
+  const scales = {};
+  axisIds.forEach(a => {
+    const sp = axisSpec[a] || {};
+    const vals = [];
+    series.filter(s => (s.axis || "main") === a).forEach(s => {
+      (s.values || []).forEach(v => { if (v != null && isFinite(v)) vals.push(v); });
+    });
+    const sc = niceScale(vals.length ? Math.min.apply(null, vals) : 0,
+                         vals.length ? Math.max.apply(null, vals) : 1, 4);
+    scales[a] = {
+      lo: sc.lo, hi: sc.hi, ticks: sc.ticks,
+      reverse: !!sp.reverse, cb: sp.cb, title: sp.title,
+    };
+  });
+  // 刻度文字：主轴挂左，最多再让一个轴挂右；更多轴只参与画线不进轴标，
+  // 否则右侧会堆三列数字，比不标更难看懂。
+  const mainAxis = axisIds[0];
+  const rightAxis = axisIds.find(a => a !== mainAxis) || null;
+  const yFor = (axis, v) => {
+    const sc = scales[axis];
+    const t = (v - sc.lo) / (sc.hi - sc.lo || 1);
+    return padT + plotH * (sc.reverse ? t : 1 - t);
+  };
+
+  const svg = svgEl("svg", { width: W, height: H, style: "display:block" });
+
+  // 网格 + 左轴刻度
+  const gridColor = "rgba(43,54,72,.55)";
+  scales[mainAxis].ticks.forEach(v => {
+    const y = yFor(mainAxis, v);
+    svg.appendChild(svgEl("line", {
+      x1: padL, y1: y, x2: W - padR, y2: y, stroke: gridColor, "stroke-width": 1,
+    }));
+    const cb = scales[mainAxis].cb;
+    svg.appendChild(svgEl("text", {
+      x: padL - 8, y: y + 3.5, "text-anchor": "end", fill: "#5a6779",
+      "font-size": 10, "font-family": "ui-monospace,monospace",
+    }, cb ? cb(v) : String(v)));
+  });
+  if (rightAxis) {
+    scales[rightAxis].ticks.forEach(v => {
+      const y = yFor(rightAxis, v);
+      const cb = scales[rightAxis].cb;
+      svg.appendChild(svgEl("text", {
+        x: W - padR + 8, y: y + 3.5, "text-anchor": "start", fill: "#5a6779",
+        "font-size": 10, "font-family": "ui-monospace,monospace",
+      }, cb ? cb(v) : String(v)));
+    });
+  }
+
+  // x 轴标签：点多时抽稀，避免文字叠成一片
+  const maxXLabels = Math.max(2, Math.floor(plotW / 62));
+  const stepX = Math.ceil(labels.length / maxXLabels);
+  labels.forEach((lb, i) => {
+    if (i % stepX !== 0 && i !== labels.length - 1) return;
+    svg.appendChild(svgEl("text", {
+      x: xAt(i), y: H - 9, "text-anchor": "middle", fill: "#5a6779",
+      "font-size": 10, "font-family": "ui-monospace,monospace",
+    }, lb));
+  });
+
+  // 折线本体
+  series.forEach(s => {
+    const axis = s.axis || "main";
+    let d = "", pen = false;
+    (s.values || []).forEach((v, i) => {
+      if (v == null || !isFinite(v)) { pen = false; return; }   // 断点
+      d += (pen ? "L" : "M") + xAt(i).toFixed(1) + " " + yFor(axis, v).toFixed(1) + " ";
+      pen = true;
+    });
+    if (!d) return;
+    svg.appendChild(svgEl("path", {
+      d: d, fill: "none", stroke: s.color,
+      "stroke-width": s.width || 1.9,
+      "stroke-linejoin": "round", "stroke-linecap": "round",
+      "stroke-dasharray": s.dashed ? "4 3" : null,
+    }));
+    // 点少的时候画点，点多了画点是噪点
+    if ((s.values || []).length <= 30) {
+      (s.values || []).forEach((v, i) => {
+        if (v == null || !isFinite(v)) return;
+        svg.appendChild(svgEl("circle", {
+          cx: xAt(i), cy: yFor(axis, v), r: 2.4, fill: s.color,
+        }));
+      });
+    }
+  });
+
+  // 悬停层：竖线 + 各序列在该列的点，配合 HTML tooltip 显示数值。
+  // 用透明 rect 接事件，避免每个点都挂监听。
+  const tip = document.createElement("div");
+  tip.className = "svg-tip";
+  tip.style.display = "none";
+  const hoverLine = svgEl("line", {
+    y1: padT, y2: padT + plotH, stroke: "#3a4a5c", "stroke-width": 1,
+    "stroke-dasharray": "3 3", x1: -99, x2: -99,
+  });
+  svg.appendChild(hoverLine);
+  const hoverDots = svgEl("g", null);
+  svg.appendChild(hoverDots);
+  const hit = svgEl("rect", {
+    x: padL, y: padT, width: plotW, height: plotH,
+    fill: "transparent", style: "cursor:crosshair",
+  });
+  svg.appendChild(hit);
+
+  host.appendChild(svg);
+  host.appendChild(tip);
+
+  const nearestIndex = clientX => {
+    const box = svg.getBoundingClientRect();
+    const rel = clientX - box.left - padL;
+    return Math.max(0, Math.min(labels.length - 1,
+      Math.round((rel / plotW) * lastIdx)));
+  };
+
+  hit.addEventListener("pointermove", ev => {
+    const i = nearestIndex(ev.clientX);
+    const x = xAt(i);
+    hoverLine.setAttribute("x1", x);
+    hoverLine.setAttribute("x2", x);
+    hoverDots.innerHTML = "";
+    const rows = series.map(s => {
+      const v = (s.values || [])[i];
+      if (v == null || !isFinite(v)) return null;
+      hoverDots.appendChild(svgEl("circle", {
+        cx: x, cy: yFor(s.axis || "main", v), r: 3,
+        fill: s.color, stroke: "#0d1117", "stroke-width": 1.5,
+      }));
+      return { name: s.name, color: s.color, text: s.fmt ? s.fmt(v, i) : String(v) };
+    }).filter(Boolean);
+    tip.innerHTML = '<div class="t">' +
+      esc(spec.tipTitle ? spec.tipTitle(i, labels[i]) : labels[i]) + "</div>" +
+      rows.map(r => '<div class="r"><i style="background:' + r.color + '"></i>' +
+        '<span class="n">' + esc(r.name) + "</span>" +
+        '<span class="v">' + esc(r.text) + "</span></div>").join("");
+    tip.style.display = rows.length ? "block" : "none";
+    // 靠右侧时把提示框翻到左边，否则会被容器裁掉
+    const box = svg.getBoundingClientRect();
+    const left = x + 14;
+    tip.style.left = (left + 150 > box.width ? x - 162 : left) + "px";
+    tip.style.top = padT + 4 + "px";
+  });
+  hit.addEventListener("pointerleave", () => {
+    hoverLine.setAttribute("x1", -99);
+    hoverLine.setAttribute("x2", -99);
+    hoverDots.innerHTML = "";
+    tip.style.display = "none";
+  });
+
+  return () => drawLineChart(host, spec);
+}
+
+/* 横向条形图：异动强度榜。返回 redraw 函数（resize 时重建）。
+
+   为什么要这张图：表格按强度降序排，但「强多少」要靠读数字 + 心算。
+   条的相对长度是唯一能一眼看出来的量 —— 第一名和第五名差一倍还是差一成，
+   表格里分别占两行，图里直接就是两截长度。
+
+   条长按「当前排序轴」的数值归一化，而不是固定用强度：用户切到「份额增量」时，
+   图如果还画强度，就会出现「图和表说的不是一件事」。 */
+function drawBarsChart(host, spec) {
+  if (!host) return null;
+  host.innerHTML = "";
+  const rows = (spec.rows || []).filter(Boolean);
+  if (!rows.length) {
+    host.innerHTML = '<div class="chart-empty">' +
+      esc(spec.emptyText || "没有可画的数据") + "</div>";
+    return null;
+  }
+
+  const W = Math.max(260, host.clientWidth || 520);
+  const padL = spec.labelW || 104;
+  const padR = 58;
+  const padT = 8;
+  const padB = 8;
+  // 高度：给了 spec.height 就让行高自适应填满它 —— 与并排的散点图等高，
+  // 否则两张卡片的底边会错开（实测 328 vs 320），并排看像是没对齐。
+  // 不给则退回固定行高（单独使用时行数就是高度）。
+  let rowH, H;
+  if (spec.height) {
+    H = spec.height;
+    rowH = Math.max(18, (H - padT - padB) / rows.length);
+  } else {
+    rowH = spec.rowH || 27;
+    H = padT + rows.length * rowH + padB;
+  }
+  const barMax = Math.max(24, W - padL - padR);
+  // 归一化用绝对值中的最大者：跌榜的条也要画出来（方向由颜色和负号表达）
+  const maxV = Math.max.apply(null, rows.map(r => Math.abs(r.value) || 0)) || 1;
+
+  const svg = svgEl("svg", { width: W, height: H, style: "display:block" });
+  // 竖向基线：条从这条线长出来，有没有它决定「条是相对谁量的」
+  svg.appendChild(svgEl("line", {
+    x1: padL - 0.5, y1: padT - 2, x2: padL - 0.5, y2: H - 8,
+    stroke: "#2b3648", "stroke-width": 1,
+  }));
+
+  rows.forEach((r, i) => {
+    const y = padT + i * rowH;
+    const bh = Math.min(15, rowH - 10);
+    const by = y + (rowH - bh) / 2;
+    const bw = Math.max(2, (Math.abs(r.value) || 0) / maxV * barMax);
+
+    const name = String(r.label || "");
+    const shown = name.length > 8 ? name.slice(0, 8) + "…" : name;
+    const nameEl = svgEl("text", {
+      x: padL - 9, y: by + bh - 3, "text-anchor": "end", fill: "#8a99ae",
+      "font-size": 11, "font-family": "ui-monospace,monospace",
+    }, shown);
+    // 名字被截断时靠 title 补全（SVG 的 <title> 是原生悬停提示）
+    nameEl.appendChild(svgEl("title", null, name));
+    svg.appendChild(nameEl);
+
+    const color = r.color || "#2ee6a8";
+    const bar = svgEl("rect", {
+      x: padL, y: by, width: bw, height: bh, rx: 3,
+      fill: color, "fill-opacity": r.dim ? 0.42 : 0.86,
+    });
+    bar.appendChild(svgEl("title", null, r.tip || name));
+    // 点条开新标签页进详情：和表里的游戏名一致，不劫持当前页 ——
+    // 换掉当前页会把「正在看的榜单」弄丢，回来还要重新滚到原来的位置。
+    if (r.href) {
+      bar.setAttribute("style", "cursor:pointer");
+      bar.addEventListener("click", () => {
+        window.open(r.href, "_blank", "noopener");
+      });
+    }
+    svg.appendChild(bar);
+
+    svg.appendChild(svgEl("text", {
+      x: padL + bw + 7, y: by + bh - 3, fill: "#8a99ae",
+      "font-size": 10.5, "font-family": "ui-monospace,monospace",
+    }, r.text != null ? r.text : String(r.value)));
+  });
+
+  host.appendChild(svg);
+  return () => drawBarsChart(host, spec);
+}
+
+/* 散点图：份额增量（x）× 名次跃升（y），气泡大小 = 爆发倍数。
+   返回 redraw 函数。
+
+   为什么用散点而不是再画一张柱状：这两件事本来就不等价（大基数上涨 vs
+   小基数爆发），把它们放进同一张平面，能立刻看出象限结构 ——
+   右上角是「既涨份额又跳名次」的全面爆发，左上角是「名次猛升但份额还小」的
+   新面孔，右下角是「份额涨了但位置没动」的大盘上涨。
+   一张平面图能同时回答「谁最猛」和「它是哪种猛」，这是任何单列排序做不到的。
+
+   x 轴允许负值：净变化为负仍进榜是正常的（起跳达标但之后回落），
+   把它们裁掉会让「起跳后回落」那一类从图上凭空消失。 */
+function drawScatterChart(host, spec) {
+  if (!host) return null;
+  host.innerHTML = "";
+  const pts = (spec.points || []).filter(p => p && isFinite(p.x));
+  if (!pts.length) {
+    host.innerHTML = '<div class="chart-empty">' +
+      esc(spec.emptyText || "没有可画的数据") + "</div>";
+    return null;
+  }
+
+  const W = Math.max(280, host.clientWidth || 520);
+  const H = Math.max(190, spec.height || 300);
+  const padT = 14, padB = 30, padL = 46, padR = 14;
+  const plotW = Math.max(20, W - padL - padR);
+  const plotH = Math.max(20, H - padT - padB);
+
+  const xs = pts.map(p => p.x);
+  const ys = pts.map(p => (isFinite(p.y) ? p.y : 0));
+  const sx = niceScale(Math.min.apply(null, xs.concat([0])),
+                       Math.max.apply(null, xs), 4);
+  const sy = niceScale(Math.min.apply(null, ys.concat([0])),
+                       Math.max.apply(null, ys), 4);
+  const xAt = v => padL + (plotW * (v - sx.lo) / (sx.hi - sx.lo || 1));
+  // y 轴不反转：名次跃升为「正」，越大越靠上，与直觉一致
+  const yAt = v => padT + plotH * (1 - (v - sy.lo) / (sy.hi - sy.lo || 1));
+  const rMax = Math.max.apply(null, pts.map(p => p.r || 1)) || 1;
+  const rad = v => 3.2 + 9 * Math.sqrt(Math.max(0, (v || 0)) / rMax);
+
+  const svg = svgEl("svg", { width: W, height: H, style: "display:block" });
+  const gridColor = "rgba(43,54,72,.55)";
+
+  // 横网格 + 左轴（名次跃升）
+  sy.ticks.forEach(v => {
+    const y = yAt(v);
+    svg.appendChild(svgEl("line", {
+      x1: padL, y1: y, x2: W - padR, y2: y, stroke: gridColor, "stroke-width": 1,
+    }));
+    svg.appendChild(svgEl("text", {
+      x: padL - 7, y: y + 3.5, "text-anchor": "end", fill: "#5a6779",
+      "font-size": 10, "font-family": "ui-monospace,monospace",
+    }, v > 0 ? "+" + v : String(v)));
+  });
+  // 竖网格 + 底轴（份额增量）
+  sx.ticks.forEach(v => {
+    const x = xAt(v);
+    svg.appendChild(svgEl("line", {
+      x1: x, y1: padT, x2: x, y2: padT + plotH, stroke: gridColor,
+      "stroke-width": 1, "stroke-dasharray": "2 4",
+    }));
+    svg.appendChild(svgEl("text", {
+      x: x, y: H - 10, "text-anchor": "middle", fill: "#5a6779",
+      "font-size": 10, "font-family": "ui-monospace,monospace",
+    }, v > 0 ? "+" + v : String(v)));
+  });
+
+  // 零轴线画重一点：它把「涨/跌」和「名次升/降」分成四个象限
+  if (sx.lo < 0 && sx.hi > 0) {
+    svg.appendChild(svgEl("line", {
+      x1: xAt(0), y1: padT, x2: xAt(0), y2: padT + plotH,
+      stroke: "#3a4a5c", "stroke-width": 1.4,
+    }));
+  }
+  if (sy.lo < 0 && sy.hi > 0) {
+    svg.appendChild(svgEl("line", {
+      x1: padL, y1: yAt(0), x2: W - padR, y2: yAt(0),
+      stroke: "#3a4a5c", "stroke-width": 1.4,
+    }));
+  }
+
+  // 轴标题：不写清楚，读者会把 y 当成分数
+  svg.appendChild(svgEl("text", {
+    x: padL, y: H - 1, fill: "#5a6779", "font-size": 10,
+    "font-family": "ui-monospace,monospace",
+  }, spec.xTitle || "份额增量（百分点）"));
+  svg.appendChild(svgEl("text", {
+    x: 2, y: padT - 4, fill: "#5a6779", "font-size": 10,
+    "font-family": "ui-monospace,monospace",
+  }, spec.yTitle || "名次跃升（位，向上更强）"));
+
+  // 气泡按半径从大到小画：小点叠在大点上仍然可见，否则会被整个盖住
+  pts.slice().sort((a, b) => (b.r || 0) - (a.r || 0)).forEach(p => {
+    const g = svgEl("g", { style: "cursor:pointer" });
+    const c = svgEl("circle", {
+      cx: xAt(p.x), cy: yAt(isFinite(p.y) ? p.y : 0), r: rad(p.r),
+      fill: p.color || "#2ee6a8", "fill-opacity": 0.5,
+      stroke: p.color || "#2ee6a8", "stroke-width": 1.2,
+    });
+    c.appendChild(svgEl("title", null, p.tip || p.name || ""));
+    if (p.href) {
+      c.addEventListener("click", () => {
+        window.open(p.href, "_blank", "noopener");
+      });
+    }
+    g.appendChild(c);
+    svg.appendChild(g);
+  });
+
+  host.appendChild(svg);
+  return () => drawScatterChart(host, spec);
+}
+
+/* 所有图表的 redraw 都登记在这里，窗口 resize 时统一重画。
+   SVG 按像素绘制（不设 viewBox），所以容器变宽必须重算，否则文字会被拉伸。 */
+function trackChart(fn) {
+  if (typeof fn === "function") state.chartRedraws.push(fn);
+  return fn;
+}
+
+function redrawAllCharts() {
+  const list = state.chartRedraws || [];
+  state.chartRedraws = [];
+  // 重画函数本身会返回一个新的 redraw 闭包（见 drawLineChart 末尾），
+  // 必须把它收回队列 —— 否则一次 resize 之后队列就空了，第二次窗口变化不再重画。
+  list.forEach(fn => {
+    try {
+      const next = fn();
+      if (typeof next === "function") state.chartRedraws.push(next);
+    } catch (e) { /* 单张图失败不该拖垮整页 */ }
+  });
+}
+
+/* ============================================================ 长期趋势 */
+
+/* 为什么单独开一页，而不是给雷达页加「1 月 / 3 月 / 半年 / 1 年」开关：
+   两者的时间尺度差一个数量级，混在一起两边都会残废 ——
+     * 雷达页的判定是「单日跃升 / 净变化 ≥0.2 个百分点」，窗口拉到一年，
+       这个阈值当天就会被几十款游戏的正常波动刷满，榜单一页塞不下；
+     * 一年里的关键信息是「份额位置有没有持续上移」，看的是几十个周点的
+       斜率，而不是某一天的脉冲。硬塞进雷达表就等于只显示第一屏。
+   所以：雷达 = 近期谁动了（3~14 天，按异动强度）；趋势 = 长期谁在往上走
+   （1 月~1 年，按周/月分桶看份额曲线）。两页共用同一套日聚合口径。 */
+const TREND_SPANS = [["1m", "近 1 月"], ["3m", "近 3 月"],
+                     ["6m", "近半年"], ["1y", "近 1 年"]];
+const TREND_BUCKETS = [["auto", "自动"], ["day", "按日"], ["week", "按周"], ["month", "按月"]];
+const TREND_SORTS = [["gain", "涨幅优先"], ["drop", "跌幅优先"], ["score", "当前分优先"]];
+const TREND_LINES = 6;   // 图上同时画几条线；再多就成一团毛线，看表更实际
+
+const TREND_COLORS = ["#2ee6a8", "#3b9dff", "#ffb020", "#ff5d73", "#a855f7",
+                      "#00c2c7", "#ff8a4c", "#8a99ae"];
+
+const trendState = {
+  span: "3m",
+  bucket: "auto",
+  sort: "gain",
+  // 图上隐藏掉哪几条线（按游戏名记）。只影响画线，不影响表里那一行 ——
+  // 藏起来是为了在交叉的曲线上看清某一条，不是要把它从数据里删掉。
+  hidden: new Set(),
+  // 正在显示的那份（series 已按当前 sort 排好）
+  data: null,
+  // 原始返回，用于「切排序轴」时本地重排：三个 sort 只改顺序不改成員，
+  // 前提是没被 limit 截断。切跨度/粒度则成员全变，必须重新取数。
+  cache: null,
+  // 请求序号：连点跨度时后发的覆盖先发的，先回来的必须作废。
+  reqSeq: 0,
+};
+
+/* 三个排序轴对应后端 api_trends 的 sort。注意：这里**不做**本地重排 ——
+   趋势页的响应被 limit 截断（线上 games_total=251、shown=24），表格只列
+   前 24 名。换轴会换掉「进前 24 的是谁」，这是成员变化，只有后端能算。
+   所以切轴、切跨度、切粒度都必须重新取数，本页能做的是「不清屏」。 */
+
+/* 把三组 pills 的 active 就地切到 state：点击反馈不等请求回来。 */
+function markTrendPills() {
+  document.querySelectorAll("#trendPills [data-span]").forEach(el => {
+    el.classList.toggle("active", el.dataset.span === trendState.span);
+  });
+  document.querySelectorAll("#trendBuckets [data-bucket]").forEach(el => {
+    el.classList.toggle("active", el.dataset.bucket === trendState.bucket);
+  });
+  document.querySelectorAll("#trendSort [data-sort]").forEach(el => {
+    el.classList.toggle("active", el.dataset.sort === trendState.sort);
+  });
+}
+
+function trendPills(items, active, attr) {
+  return items.map(([v, label]) =>
+    '<div class="pill' + (active === v ? " active" : "") + '" data-' + attr +
+    '="' + v + '">' + label + "</div>").join("");
+}
+
+function trendDeltaHtml(r) {
+  const v = r.delta_pp;
+  if (v == null) return '<span style="color:var(--dim2)">—</span>';
+  const color = v > 0 ? "var(--up)" : (v < 0 ? "var(--down)" : "var(--dim)");
+  return '<div class="num big" style="color:' + color + '">' +
+    (v >= 0 ? "+" : "") + v.toFixed(2) +
+    '<span class="mvr-unit"> 个百分点</span></div>' +
+    '<div style="font-size:10px;color:var(--dim2)">' +
+    fmtShare(r.start_score) + " → " + fmtShare(r.end_score) + "</div>";
+}
+
+function trendCoverCell(r, total) {
+  if (!total) return "—";
+  const pct = Math.round((r.present / total) * 100);
+  const full = r.present >= total;
+  const unit = trendState.data ? trendState.data.meta.bucket_label : "";
+  const tip = "窗口内 " + total + " 个" + unit + "桶里有 " + r.present + " 个活跃";
+  return '<span class="tr-cover' + (full ? " full" : "") + '" title="' +
+    esc(tip) + '">' +
+    '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
+    r.present + "/" + total + "</span>";
+}
+
+function trendRankCell(r) {
+  const a = r.start_rank, b = r.end_rank;
+  if (a == null && b == null) return '<span style="color:var(--dim2)">—</span>';
+  const d = r.rank_change;
+  const arrow = d == null ? ""
+    : ' <span style="font-size:10px;color:' + (d > 0 ? "var(--up)" : "var(--down)") +
+      '">' + (d > 0 ? "▲" + d : (d < 0 ? "▼" + Math.abs(d) : "—")) + "</span>";
+  return '<div class="tr-point"><span class="a">' +
+    (a == null ? "—" : "#" + a) + " → " + (b == null ? "—" : "#" + b) +
+    arrow + '</span><span class="b">' + (d == null ? "" :
+    (d > 0 ? "名次上升 " + d + " 位" : (d < 0 ? "名次下降 " + Math.abs(d) : "名次未变"))) +
+    "</span></div>";
+}
+
+function trendTableHead(total) {
+  const bl = trendState.data ? trendState.data.meta.bucket_label : "桶";
+  return "<thead><tr>" +
+    '<th style="width:36px">#</th>' +
+    "<th>游戏</th>" +
+    '<th style="width:104px">类型</th>' +
+    '<th style="width:132px">份额变化</th>' +
+    '<th style="width:120px">名次变化</th>' +
+    '<th style="width:110px">活跃' + esc(bl) + "桶</th>" +
+    '<th style="width:120px">峰值房间</th>' +
+    '<th style="width:100px;text-align:right">当前分</th>' +
+    "</tr></thead>";
+}
+
+function trendTableRows(rows) {
+  const total = trendState.data ? trendState.data.meta.buckets_total : 0;
+  if (!rows.length) {
+    return '<tr><td colspan="8"><div class="empty">该跨度与品类下没有达标游戏</div></td></tr>';
+  }
+  return rows.map((r, i) => {
+    const link = "#/game/" + encodeURIComponent(r.game_name);
+    const color = TREND_COLORS[i % TREND_COLORS.length];
+    return "<tr>" +
+      '<td><div class="rank-cell"><span class="rank-no" style="color:' +
+        color + '">' + (i + 1) + "</span></div></td>" +
+      '<td><div class="game-cell"><a class="game-name" href="' + link +
+        '" title="' + esc(r.game_name) + '" target="_blank" rel="noopener">' +
+        esc(r.game_name) + "</a></div></td>" +
+      "<td>" + typeCell(r) + "</td>" +
+      "<td>" + trendDeltaHtml(r) + "</td>" +
+      "<td>" + trendRankCell(r) + "</td>" +
+      "<td>" + trendCoverCell(r, total) + "</td>" +
+      '<td><div class="num">' + fmtNum(r.peak_rooms) + "</div></td>" +
+      '<td style="text-align:right"><div class="num big">' +
+        (r.end_score == null ? "—" : r.end_score.toFixed(2)) + "</div></td>" +
+      "</tr>";
+  }).join("");
+}
+
+/* 长跨度折线：只画前 N 条（表里有全量），legend 可点开点关。
+   断点必须保留 —— 某周没开播和「热度归零」是两件事，补 0 会画出一个
+   并不存在的崩塌。drawLineChart 遇到 null 就断开，与此口径一致。 */
+function buildTrendChart() {
+  const host = document.getElementById("trendChart");
+  const d = trendState.data;
+  if (!host || !d) return;
+  const labels = d.buckets.map(b => b.label);
+  const shown = d.series.slice(0, TREND_LINES);
+
+  const spec = {
+    labels,
+    height: 360,
+    series: shown.map((r, i) => ({
+      name: r.game_name,
+      color: TREND_COLORS[i % TREND_COLORS.length],
+      values: r.points,
+      axis: "main",
+      width: 2,
+      // 工具提示里给出「占全网热度 X%」，比裸分数好读
+      fmt: v => fmtShare(v),
+      hidden: trendState.hidden.has(r.game_name),
+    })),
+    axes: { main: { title: "占全网热度份额", cb: v => fmtShare(v) } },
+    tipTitle: (i, lb) => lb,
+    emptyText: "该品类在窗口内没有达标游戏",
+  };
+  state.trendSpec = spec;
+  trackChart(drawLineChart(host, spec));
+}
+
+function trendLegendHtml(rows) {
+  if (!rows.length) return "";
+  return rows.map((r, i) => {
+    const color = TREND_COLORS[i % TREND_COLORS.length];
+    const off = trendState.hidden.has(r.game_name);
+    return '<span class="lg' + (off ? " off" : " on") + '" data-line="' +
+      esc(r.game_name) + '"><i class="sw" style="background:' + color +
+      '"></i>' + esc(r.game_name) + "</span>";
+  }).join("");
+}
+
+function bindTrendPills() {
+  const box = document.getElementById("trendPills");
+  if (box) {
+    box.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-span]");
+      if (!el) return;
+      if (el.dataset.span === trendState.span) return;
+      trendState.span = el.dataset.span;
+      // 跨度换了，成员集合就全变，只能重新取数 —— 但不清屏，旧曲线压暗保留。
+      markTrendPills();
+      renderTrends();
+    });
+  }
+  const bk = document.getElementById("trendBuckets");
+  if (bk) {
+    bk.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-bucket]");
+      if (!el) return;
+      trendState.bucket = el.dataset.bucket;
+      trendState.hidden = new Set();   // 换粒度后游戏顺序全变，旧的隐藏就失效了
+      markTrendPills();
+      renderTrends();
+    });
+  }
+  const st = document.getElementById("trendSort");
+  if (st) {
+    st.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-sort]");
+      if (!el) return;
+      const next = el.dataset.sort;
+      if (next === trendState.sort) return;
+      trendState.sort = next;
+      markTrendPills();
+      /* 切排序轴也必须重新取数：响应被 limit 截断（线上 251 款只回前 24），
+         换轴会换掉「进前 24 的是谁」，本地排不出来。但旧表仍在屏上 ——
+         renderTrends 只压暗不清屏，所以不会出现整页黑一下。 */
+      renderTrends({ force: true });
+    });
+  }
+  const lg = document.getElementById("trendLegend");
+  if (lg) {
+    lg.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-line]");
+      if (!el) return;
+      const name = el.dataset.line;
+      if (trendState.hidden.has(name)) trendState.hidden.delete(name);
+      else trendState.hidden.add(name);
+      el.classList.toggle("off");
+      el.classList.toggle("on", !trendState.hidden.has(name));
+      // 只重画 SVG，不重建整页 —— 否则滚动位置会跳走。
+      // 手写图层没有「dataset 可见性」这种增量开关，重建一次很便宜（十几条路径）。
+      const host = document.getElementById("trendChart");
+      if (host && state.trendSpec) {
+        state.trendSpec.series.forEach(s => {
+          s.hidden = trendState.hidden.has(s.name);
+        });
+        drawLineChart(host, state.trendSpec);
+      }
+    });
+  }
+}
+
+async function renderTrends(opts) {
+  const force = !!(opts && opts.force);
+  const view = document.getElementById("view");
+  // 屏幕上还有趋势内容（或缓存命中）就不清屏：切跨度/粒度要重新取数，
+  // 但旧曲线比一块「加载中」更有用，压暗它直到新数据回来。
+  const onScreen = !!view.querySelector("#trendPills");
+  const cache = trendState.cache;
+  // 缓存里记着它自己的请求参数。**sort 也要参与判断**：响应被 limit 截断时
+  // 「进前 24 的是谁」由后端排序决定，所以换轴就是换一份数据，不能复用旧缓存。
+  const cachedOk = !force && !!cache && cache.span === trendState.span &&
+    cache.bucket === trendState.bucket && cache.sort === trendState.sort &&
+    !(cache.data.meta || {}).empty;
+
+  if (cachedOk) {
+    // 同一组跨度/粒度的缓存：秒画，跨页回来时不必再看一次加载态。
+    paintTrends(cache.data);
+    if (!onScreen) refreshTrendsSilent();
+    return;
+  }
+
+  const span = trendState.span, bucket = trendState.bucket, sort = trendState.sort;
+  const seq = ++trendState.reqSeq;   // 抢占：后在途的请求赢
+  if (!onScreen) {
+    view.innerHTML = '<div class="loading">加载长期趋势…</div>';
+  } else {
+    view.classList.add("soft-busy");
+  }
+
+  let data;
+  try {
+    data = await getJSON("/api/trends?span=" + encodeURIComponent(span) +
+      "&bucket=" + encodeURIComponent(bucket) +
+      "&sort=" + encodeURIComponent(sort));
+  } catch (err) {
+    if (seq !== trendState.reqSeq) return;
+    view.classList.remove("soft-busy");
+    if (onScreen && cache) {
+      // 页内失败：保留旧内容，把跨度/粒度/排序回滚到屏幕上那组真实参数，
+      // 否则 pill 显示新轴、表格还是旧轴，两处对不上。
+      trendState.span = cache.span;
+      trendState.bucket = cache.bucket;
+      trendState.sort = cache.sort;
+      markTrendPills();
+      toast("切换失败：" + err.message);
+    } else {
+      view.innerHTML = '<div class="empty">加载失败：' + esc(err.message) + "</div>";
+    }
+    return;
+  }
+  if (seq !== trendState.reqSeq) return;
+  view.classList.remove("soft-busy");
+  trendState.cache = { span: span, bucket: bucket, sort: sort, data: data };
+  paintTrends(data);
+}
+
+/* 跨页返回时的静默刷新：屏幕上已经有曲线，数据回来再替换，失败就保留旧的。 */
+async function refreshTrendsSilent() {
+  let data;
+  try {
+    data = await getJSON("/api/trends?span=" + encodeURIComponent(trendState.span) +
+      "&bucket=" + encodeURIComponent(trendState.bucket) +
+      "&sort=" + encodeURIComponent(trendState.sort));
+  } catch (e) {
+    return;
+  }
+  if (!document.getElementById("trendPills")) return;   // 期间已离开这一页
+  trendState.cache = {
+    span: trendState.span, bucket: trendState.bucket,
+    sort: trendState.sort, data: data,
+  };
+  paintTrends(data);
+}
+
+/* 把一份 /api/trends 结果画出来。行序由后端按 sort 排好，这里不再重排 ——
+   响应被 limit 截断，本地重排会排出与后端不同的成员与名次。 */
+function paintTrends(raw) {
+  const view = document.getElementById("view");
+  state.chartRedraws = [];   // 旧图表的 DOM 马上被替换，重绘队列作废
+  const data = Object.assign({}, raw);
+  trendState.data = data;
+  renderStatline(null);
+  const meta = data.meta || {};
+
+  const spanPills = trendPills(TREND_SPANS, trendState.span, "span");
+  const bucketPills = trendPills(TREND_BUCKETS, trendState.bucket, "bucket");
+  const sortPills = trendPills(TREND_SORTS, trendState.sort, "sort");
+
+  if (meta.empty) {
+    view.innerHTML = '<div class="toolbar"><div class="pills" id="trendPills">' +
+      spanPills + "</div></div>" +
+      '<div class="empty">' + esc(meta.message || "还没有足够的采集数据") +
+      "<br><span style=\"font-size:11.5px;color:var(--dim2)\">" +
+      "长期趋势需要多天数据；攒够一周就能看出形状。</span></div>";
+    bindTrendPills();
+    return;
+  }
+
+  const winLabel = esc(String(meta.start_day || "").slice(5)) + " → " +
+    esc(String(meta.end_day || "").slice(5));
+  // 两种「数据不全」要说清是哪一种，否则用户分不清是「游戏那周没开播」
+  // 还是「我们那周没采集」—— 这两种情况在曲线上的含义完全不同。
+  const shortNote = meta.history_short
+    ? ' · <span style="color:var(--warn)">库里只有 ' + meta.days_available +
+      " 天历史，起点被截断</span>"
+    : "";
+  const missNote = meta.days_missing > 0
+    ? ' · <span style="color:var(--warn)">窗口内缺 ' + meta.days_missing +
+      " 天采集</span>"
+    : "";
+  const lineCount = Math.min(data.series.length, TREND_LINES);
+
+  /* 桶数太少时曲线没有形状：库里只有 3 天时选「近半年」，按周分桶只得到 1 个点，
+     图上就剩一个孤立的原点。这不是坏了，但必须说清楚 —— 否则读者会以为图渲染失败。
+
+     建议必须区分两种情况，否则会给出无效指引：
+       * 库里已积累 ≥3 天 → 切「近 1 月 + 按日」真能出 3 个点，可以这么建议；
+       * 库里不足 3 天     → 切什么粒度都出不了 3 个点（一天最多一个日点），
+                              只能等数据攒够。此时再喊「切到近 1 月」是空话。 */
+  const canFixByZoom = meta.days_available >= 3
+    && !(meta.bucket === "day" && meta.span === "1m");
+  const thinNote = meta.buckets_total < 3
+    ? '<div class="mvr-newbar" style="background:#ffb0200f;border-color:#ffb02033">' +
+      '<span class="ico">⚠</span>' +
+      "当前按" + esc(meta.bucket_label) + "分桶只有 <b style=\"color:var(--warn)\">" +
+      meta.buckets_total + "</b> 个点，连不成曲线 —— 已积累 " +
+      meta.days_available + " 天数据，这个跨度下最多只能切出这么多" +
+      esc(meta.bucket_label) + "。" +
+      '<span class="sub">' +
+      (canFixByZoom
+        ? "想看走势形状：切到「近 1 月」并把粒度设成「按日」，能连出 " +
+          meta.days_available + " 个日点；长期追踪要等数据攒够 —— 每次采集都会多一天。"
+        : "库里数据还不够画出曲线（至少需要 3 天，每多一天采集就多一个点）。" +
+          "现在切任何跨度或粒度都连不成线，等采集跑够了自然成形。") +
+      "</span></div>"
+    : "";
+
+  view.innerHTML =
+    '<div class="toolbar">' +
+      '<div class="pills" id="trendPills">' + spanPills + "</div>" +
+      '<div class="pills" id="trendBuckets">' + bucketPills + "</div>" +
+      '<div class="hint">窗口 <b>' + winLabel + "</b> · " +
+        meta.days_in_window + " 天有数据 · 共 <b>" + meta.buckets_total + "</b> 个" +
+        esc(meta.bucket_label) + "点 · 已积累 <b>" + meta.days_available +
+        "</b> 天" + shortNote + missNote + "</div>" +
+      "</div>" +
+    thinNote +
+    '<div class="mvr-note">' +
+      "这一页回答的是「<b>这段时间谁的位置真的在往上走</b>」，" +
+      "和异动雷达的「最近几天谁动了」是两个问题 —— 雷达看的是单日脉冲，" +
+      "这里是把" + esc(meta.bucket_label) + "级中位数连成曲线看斜率。" +
+      "横轴按<b>" + esc(meta.bucket_label) + "</b>分桶（" +
+      (meta.bucket === "week" ? "周以周一为始" : "自然日切分") + "），" +
+      "某" + esc(meta.bucket_label) + "完全没开播就<b>断开</b>，不补 0 —— " +
+      "「没开播」和「热度归零」是两件事。" +
+      "</div>" +
+    '<div class="card">' +
+      '<div class="card-head">' +
+        '<div class="card-title">份额走势（前 ' + lineCount + " 名）</div>" +
+        '<div class="hint">点图例可隐去某条线；纵轴为占全网热度份额</div>' +
+      "</div>" +
+      (data.series.length
+        ? '<div class="tr-legend" id="trendLegend">' +
+          trendLegendHtml(data.series.slice(0, TREND_LINES)) + "</div>" +
+          '<div class="tr-chart" id="trendChart"></div>'
+        : '<div class="chart-empty">该品类在窗口内没有达标游戏</div>') +
+    "</div>" +
+    '<div class="card" style="margin-top:16px">' +
+      '<div class="card-head">' +
+        '<div class="card-title">长期变化明细（' + meta.games_total + "）</div>" +
+        '<div class="pills" id="trendSort" style="margin-left:auto">' +
+          sortPills + "</div>" +
+      "</div>" +
+      '<div class="panel" style="margin:0"><table>' + trendTableHead() +
+        "<tbody>" + trendTableRows(data.series) + "</tbody></table></div>" +
+    "</div>" +
+    '<div class="footer"><b>分桶</b>：' + esc(meta.rules.bucket) +
+      "<br><b>每点数值</b>：" + esc(meta.rules.score) +
+      "<br><b>断点</b>：" + esc(meta.rules.gap) +
+      "<br><b>未走完的桶</b>：" + esc(meta.rules.complete) + "</div>";
+
+  bindTrendPills();
+  buildTrendChart();
+}
+
+/* ============================================================ 详情页 */
+
+/* 走势指标定义 ------------------------------------------------------------
+   一张图叠加多个指标，但它们的量纲差着几个数量级（百分制 ~0-100、名次 ~1-300、
+   房间数 ~千、原始人气 ~千万），塞进同一根轴会把小量纲那条压成一条直线，
+   所以按量纲分组，各挂各的 Y 轴：
+     pct  左轴，百分制（综合分 / 均衡人气 / 集中度）
+     rank 右轴，名次，**反转**显示（越小越强，线往上走 = 变强）
+     cnt  右轴，房间数
+     big  右轴，原始人气合计（三家人气货币量级不同，别当绝对人数读）
+   每个指标都允许缺席（null）→ 断点，不连成假趋势。 */
+
+const SERIES_METRICS = [
+  { id: "score", label: "综合热度分", color: "#2ee6a8", axis: "pct",
+    get: s => s.score, fmt: v => v.toFixed(2) },
+  { id: "heat_share", label: "均衡人气指数", color: "#3b9dff", axis: "pct",
+    get: s => s.heat_share, fmt: v => v.toFixed(2) },
+  { id: "rank", label: "综合排名", color: "#ffb020", axis: "rank",
+    get: s => s.rank, fmt: v => "#" + v },
+  { id: "rooms", label: "三平台总房间", color: "#a855f7", axis: "cnt",
+    get: s => s.total_rooms, fmt: fmtNum },
+  { id: "pf_douyu", label: "斗鱼房间", color: PF_COLOR.douyu, axis: "cnt",
+    get: s => (s.platforms.douyu || {}).rooms, fmt: fmtNum, dash: [4, 3] },
+  { id: "pf_huya", label: "虎牙房间", color: PF_COLOR.huya, axis: "cnt",
+    get: s => (s.platforms.huya || {}).rooms, fmt: fmtNum, dash: [4, 3] },
+  { id: "pf_bili", label: "B站房间", color: PF_COLOR.bili, axis: "cnt",
+    get: s => (s.platforms.bili || {}).rooms, fmt: fmtNum, dash: [4, 3] },
+  { id: "top3", label: "Top3 集中度", color: "#ff5d73", axis: "pct",
+    get: s => (s.top3_ratio == null ? null : s.top3_ratio * 100),
+    fmt: v => v.toFixed(0) + "%" },
+  { id: "heat_raw", label: "原始人气合计", color: "#8a99ae", axis: "big",
+    get: s => s.total_heat, fmt: fmtNum, dash: [2, 4] },
+];
+
+const AXIS_SPEC = {
+  pct:  { side: "left",  title: "百分制（分 / %）",     cb: v => v.toFixed(0) },
+  rank: { side: "right", title: "综合排名（向上更强）", cb: v => "#" + v, reverse: true },
+  cnt:  { side: "right", title: "房间数",              cb: v => fmtNum(v) },
+  big:  { side: "right", title: "原始人气合计",        cb: v => fmtNum(v) },
+};
+
+// 默认打开用户点名要看的四项；开关状态在本次浏览里保留，切游戏不重置
+const DEFAULT_METRICS = ["score", "heat_share", "rank", "rooms"];
+let chartMetrics = DEFAULT_METRICS.slice();
+
+function chartToggleHtml() {
+  return SERIES_METRICS.map(m => {
+    const on = chartMetrics.indexOf(m.id) >= 0;
+    return '<span class="tg' + (on ? " on" : "") + '" data-metric="' + m.id +
+      '" style="--c:' + m.color + '"><i class="sw"></i>' +
+      esc(m.label) + "</span>";
+  }).join("");
+}
+
+function buildChart(series) {
+  const host = document.getElementById("trendChart");
+  if (!host) return;
+  const metrics = SERIES_METRICS.filter(m => chartMetrics.indexOf(m.id) >= 0);
+  if (!metrics.length) return;
+
+  const labels = series.map(s => fmtShort(s.collected_at));
+  // 轴组按「首次出现顺序」排：主轴挂左刻度，第二个轴挂右刻度。
+  // 4 个量纲（百分制/名次/房间/原始人气）不可能都标出刻度 —— 右侧堆三列
+  // 数字比不标更难读，所以其余轴只参与画线，绝对数值由悬停提示给出。
+  const axes = [];
+  metrics.forEach(m => { if (axes.indexOf(m.axis) < 0) axes.push(m.axis); });
+  const axisSpecs = {};
+  axes.forEach(a => {
+    const sp = AXIS_SPEC[a] || {};
+    axisSpecs[a] = { title: sp.title, cb: sp.cb, reverse: !!sp.reverse };
+  });
+
+  const spec = {
+    labels,
+    height: 320,
+    series: metrics.map(m => ({
+      name: m.label,
+      color: m.color,
+      values: series.map(s => {
+        const v = m.get(s);
+        return (v == null || isNaN(v)) ? null : v;   // 那轮缺席就断点
+      }),
+      axis: m.axis,
+      width: m.id === "score" ? 2.2 : 1.7,
+      dashed: !!(m.dash && m.dash.length),
+      fmt: v => m.fmt(v),
+    })),
+    axes: axisSpecs,
+    tipTitle: (i) => fmtTime(series[i] && series[i].collected_at),
+    emptyText: "这个指标组合没有可画的数据",
+  };
+  state.detailSpec = spec;
+  trackChart(drawLineChart(host, spec));
+}
+
+function wallColumn(platform, list) {
+  const color = PF_COLOR[platform];
+  const items = list.length ? list.map(r => {
+    const title = (r.room_title || "").trim();
+    const name = r.streamer_name || "(匿名)";
+    const inner = '<div class="room-body">' +
+      '<div class="room-name" title="' + esc(name) + '">' + esc(name) + "</div>" +
+      (title ? '<div class="room-title">' + esc(title) + "</div>"
+             : '<div class="room-title" style="color:var(--dim2)">（无标题）</div>') +
+      '<div class="room-heat">人气 ' + fmtNum(r.room_heat) + "</div></div>";
+    return '<div class="room"><div class="room-no">' + r.position + "</div>" +
+      (r.room_url
+        ? '<a href="' + esc(r.room_url) + '" target="_blank" rel="noopener" ' +
+          'style="flex:1;min-width:0;display:flex">' + inner + "</a>"
+        : '<div style="flex:1;min-width:0">' + inner + "</div>") + "</div>";
+  }).join("") : '<div class="empty" style="padding:24px">暂无数据</div>';
+
+  return '<div class="wall-col">' +
+    '<div class="wall-head"><span class="dot" style="background:' + color + '"></span>' +
+    PF_LABEL[platform] + '<span class="cnt">' + list.length + " 个头部房间</span></div>" +
+    '<div class="wall-list">' + items + "</div></div>";
+}
+
+async function renderGame(name) {
+  const view = document.getElementById("view");
+  view.innerHTML = '<div class="loading">加载档案…</div>';
+  state.chartRedraws = [];   // 换页后旧图表的 DOM 已消失，重绘队列作废
+
+  // 返回链接回跳到真正的来源列表页，而不是固定排行榜
+  const backTab = state.lastListTab || "ranking";
+  const backLabel = backTab === "radar" ? "返回异动雷达"
+    : (backTab === "timeline" ? "返回时间线"
+    : (backTab === "trends" ? "返回长期趋势" : "返回排行榜"));
+  const backLink = '<a class="backlink" href="#/' + backTab + '">← ' + backLabel + "</a>";
+
+  let data;
+  try {
+    data = await getJSON("/api/game/" + encodeURIComponent(name));
+  } catch (err) {
+    view.innerHTML = backLink + '<div class="empty">' + esc(err.message) + "</div>";
+    return;
+  }
+  renderStatline(null);
+
+  const m = data.metrics;
+  // 详情页的「环比」用日级口径：逐轮 delta 只是几分钟内的抖动，
+  // 展示在标题旁会被误读成当天趋势。日级缺失时明说"需要两天数据"。
+  const delta = m.day_rank_delta;
+  const deltaHtml = delta == null ? ""
+    : (delta > 0 ? '<span class="delta up">▲' + delta + "</span>"
+    : (delta < 0 ? '<span class="delta down">▼' + Math.abs(delta) + "</span>"
+    : '<span class="delta flat">—</span>'));
+  const growth = m.day_growth_pct;
+
+  const pfBadges = ["douyu", "huya", "bili"].map(p => {
+    const info = m.platforms[p];
+    if (!info || !info.rooms) {
+      return '<span class="pf" style="opacity:.35">' + PF_LABEL[p] + " 未开播</span>";
+    }
+    return '<span class="pf ' + p + '">' + PF_LABEL[p] +
+      (info.rank ? " 第 " + info.rank + " 名" : "") + " · " + info.rooms + " 间</span>";
+  }).join("");
+
+  const badgeHtml = data.badges.map(b =>
+    '<span class="badge ' + esc(b.badge_type) + '" title="' + esc(b.reason) + '">' +
+    esc(b.badge_label) + " · " + esc(fmtShort(b.detected_at)) + "</span>").join("");
+
+  view.innerHTML =
+    backLink +
+    '<div class="hero">' +
+      '<div class="hero-title"><h2>' + esc(m.game_name) + "</h2>" +
+        '<div class="hero-sub">' +
+          '<span class="tag ' + esc(m.category) + '">' + CAT_LABEL[m.category] + "</span>" +
+          (m.is_qualified ? "" : '<span class="tag plain">冷门单机（已过滤）</span>') +
+          pfBadges + badgeHtml +
+        "</div></div>" +
+      '<div class="hero-nums">' +
+        '<div class="hn"><b style="color:var(--up)">' +
+          ((m.day_rank || m.rank) == null ? "—" : "#" + (m.day_rank || m.rank)) +
+          "</b><span>" + (m.day ? "当日名次" : "综合排名") + " " + deltaHtml + "</span></div>" +
+        '<div class="hn"><b>' + m.composite_score.toFixed(2) +
+          "</b><span>综合热度分</span></div>" +
+        '<div class="hn"><b style="color:var(--accent)">' +
+          (m.heat_share || 0).toFixed(2) +
+          "</b><span>均衡人气指数</span></div>" +
+        '<div class="hn"><b>' + fmtNum(m.total_rooms) + "</b><span>开播房间</span></div>" +
+        '<div class="hn"><b style="color:' + (growth == null ? "var(--dim2)" :
+          (growth > 0 ? "var(--up)" : (growth < 0 ? "var(--down)" : "var(--txt)"))) + '">' +
+          (growth == null ? "—" : (growth >= 0 ? "+" : "") + growth.toFixed(1) + "%") +
+          "</b><span>" + (m.baseline_day
+            ? "日环比 vs " + esc(String(m.baseline_day).slice(5))
+            : "日环比（需 2 天数据）") + "</span></div>" +
+        '<div class="hn"><b>' + fmtPct(m.top3_ratio, 0) +
+          "</b><span>Top3 集中度</span></div>" +
+      "</div>" +
+    "</div>" +
+    aiCardHtml() +
+    (m.day && m.day_rounds
+      ? '<div class="toolbar"><div class="hint">当日口径：' + esc(m.day) + " 共 <b>" +
+        m.day_rounds + "</b> 轮采集取中位 · 当日日均分 <b>" +
+        (m.day_score == null ? "—" : m.day_score.toFixed(2)) +
+        "</b> · 当日峰值房间 <b>" + fmtNum(m.day_peak_rooms) + "</b>" +
+        (m.days_accumulated > 1
+          ? " · 已积累 " + m.days_accumulated + " 天"
+          : " · 已有 1 天，跨天对比待第二天数据") + "</div></div>"
+      : "") +
+    '<div class="footer" style="margin:0 0 16px">' +
+      "<b>综合热度分 " + m.composite_score.toFixed(2) + "</b> = 三平台加权（斗鱼35% · 虎牙35% · B站30%）" +
+      "后的「人气份额×60% + 房间份额×40%」，再 ×100。读作：这个游戏占了三家平台总热度的百分之几。" +
+      "<br><b>均衡人气指数 " + (m.heat_share || 0).toFixed(2) + "</b> = 同一套权重，" +
+      "但只算人气份额（不含房间数），再 ×100。" +
+      "<br>两者差得远，说明这个游戏的<b>「人多」和「开播多」不成正比</b>：" +
+      // 人气指数 > 综合分 → 少数大主播撑起人气；反之 → 一堆小房间在堆量
+      (m.heat_share > m.composite_score
+        ? "人气指数更高 → 少数头部主播撑起了人气，但开播房间偏少（热度集中在大直播间）。"
+        : (m.heat_share < m.composite_score
+          ? "综合分更高 → 开播房间很多，但单房间人气不高（热度靠房间数量堆出来）。"
+          : "两者接近 → 人气和房间数同步增长，是健康的热度结构。")) +
+      "<br>注意：两个数都只做<b>平台内份额</b>比较。斗鱼/虎牙/B站 的人气是各自的虚拟货币，" +
+      "量级差 3~27 倍，绝对值不能直接相加，所以不存在「多少人同时在看」这个绝对数。" +
+    "</div>" +
+    '<div class="split">' +
+      '<div class="card">' +
+        '<div class="card-head"><div class="card-title">历史走势（' + m.samples + " 轮采集）</div>" +
+          '<div class="hint">点指标可叠加 / 关闭 · 排名轴向上为变强</div></div>' +
+        (m.samples < 2
+          ? '<div class="chart-box"><div class="chart-empty">只有 1 轮采集，还画不出走势。<br>' +
+            '再采一轮（或等下一次定时采集）就会出现曲线。</div></div>'
+          : '<div class="toggles" id="metricToggles">' + chartToggleHtml() + "</div>" +
+            '<div class="chart-box" id="trendChart"></div>') +
+      "</div>" +
+      '<div class="card"><div class="card-head">' +
+        '<div class="card-title">三平台 Top 10 头部主播与直播间</div>' +
+        '<div class="hint">' +
+        (data.meta.stale
+          ? "本轮未开播 · 数据来自 " + esc(fmtTime(data.meta.collected_at))
+          : "最近一轮采集 · " + esc(fmtTime(data.meta.collected_at))) +
+        "</div></div>" +
+        '<div class="wall">' + ["douyu", "huya", "bili"].map(p =>
+          wallColumn(p, data.streamers[p] || [])).join("") + "</div>" +
+      "</div>" +
+    "</div>";
+
+  buildChart(data.series);
+  // AI 情报卡：只做一次 GET 探缓存（不花钱），有没有报告都由用户点按钮决定
+  mountAiCard(name);
+  const toggles = document.getElementById("metricToggles");
+  if (toggles) {
+    toggles.addEventListener("click", ev => {
+      const el = ev.target.closest("[data-metric]");
+      if (!el) return;
+      const id = el.dataset.metric;
+      const at = chartMetrics.indexOf(id);
+      if (at >= 0) {
+        // 至少留一条线，否则图表会变成一块空白，看不出是「都关了」还是「坏了」
+        if (chartMetrics.length === 1) {
+          toast("至少保留一个指标");
+          return;
+        }
+        chartMetrics.splice(at, 1);
+      } else {
+        chartMetrics.push(id);
+      }
+      el.classList.toggle("on", at < 0);
+      buildChart(data.series);
+    });
+  }
+}
+
+/* ============================================================ 路由 */
+
+function parseRoute() {
+  const raw = (location.hash || "").replace(/^#/, "") || "/ranking";
+  const parts = raw.split("/").filter(Boolean);
+  if (parts[0] === "game" && parts.length > 1) {
+    return { tab: "game", game: decodeURIComponent(parts.slice(1).join("/")) };
+  }
+  if (parts[0] === "timeline") return { tab: "timeline" };
+  if (parts[0] === "radar") return { tab: "radar" };
+  if (parts[0] === "trends") return { tab: "trends" };
+  return { tab: "ranking" };
+}
+
+function render() {
+  const route = parseRoute();
+  // 离开雷达页的那一刻才把游标落盘：这一页的高亮要留给用户看，不能刚渲染
+  // 就变成「已读」。
+  if (state.currentTab === "radar" && route.tab !== "radar") flushRadarSeen();
+  state.currentTab = route.tab;
+  // 只在「列表页」记录来源：详情页之间的互相跳转不该覆盖它
+  if (route.tab !== "game") state.lastListTab = route.tab;
+  document.querySelectorAll(".tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.tab === route.tab);
+  });
+  state.chartRedraws = [];   // 换页后旧图表的 DOM 已消失，重绘队列作废
+  window.scrollTo(0, 0);
+  if (route.tab === "timeline") renderTimeline();
+  else if (route.tab === "radar") { setRadarBadge(0); renderRadar(); }
+  else if (route.tab === "trends") renderTrends();
+  else if (route.tab === "game") renderGame(route.game);
+  else renderRanking();
+  // 只要不在雷达页，就看一眼有没有新异动要提示（内部有节流）
+  if (route.tab !== "radar") refreshRadarBadge(false);
+}
+
+/* ============================================================ 手动采集 */
+
+function setCollectBusy(busy, text) {
+  const btn = document.getElementById("collectBtn");
+  btn.disabled = busy;
+  btn.innerHTML = busy
+    ? '<span class="dot" style="background:var(--warn);box-shadow:0 0 7px var(--warn)"></span>' +
+      (text || "采集中…")
+    : '<span class="dot"></span>立即手动采集';
+}
+
+function pollCollect() {
+  clearTimeout(state.collectTimer);
+  state.collectTimer = setTimeout(async () => {
+    try {
+      const s = await getJSON("/api/collect/status");
+      if (s.running) {
+        setCollectBusy(true, "采集中…");
+        pollCollect();
+        return;
+      }
+      setCollectBusy(false);
+      if (s.ok === true) {
+        toast("采集完成，快照 #" + s.snapshot_id + " 已入库，正在刷新…");
+        // 新一轮数据已入库，缓存的 /api/movers 结果立刻过期。
+        // 不在这里作废的话，雷达页会先按旧缓存重画一遍再走静默刷新，
+        // 屏幕上会先闪一下旧数据 —— 那比多等一次请求更让人困惑。
+        radarState.data = null;
+        render();
+      } else if (s.ok === false) {
+        toast("采集失败：" + (s.error || "未知错误"), 8000);
+      }
+    } catch (err) {
+      setCollectBusy(false);
+      toast("状态查询失败：" + err.message);
+    }
+  }, 2500);
+}
+
+document.getElementById("collectBtn").addEventListener("click", async () => {
+  setCollectBusy(true, "启动中…");
+  try {
+    const res = await fetch("/api/collect/trigger", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setCollectBusy(false);
+      toast(data.reason || "采集已在运行中");
+      pollCollect();
+      return;
+    }
+    toast("已开始采集，约 90 秒完成（串行低频请求）");
+    pollCollect();
+  } catch (err) {
+    setCollectBusy(false);
+    toast("触发失败：" + err.message);
+  }
+});
+
+/* ============================================================ AI 归因 */
+
+/* ---- 微型 Markdown → HTML ----
+   为什么自己写而不用库：整个前端是零外部依赖的单文件，为了一段 AI 正文去
+   引 marked 不划算。支持的子集就是模型实际会用的那几个：二级标题、加粗、
+   行内代码、有序/无序列表、分段、以及 `[标题](URL)` 链接。
+
+   安全边界（这段是整个前端唯一会渲染「外部生成文本」的地方，所以顺序是硬
+   约束）：**先整段转义，再做行内替换**。反过来写的话，模型输出里的
+   `<img onerror=...>` 会被原样插进 DOM —— 它的内容来自搜索引擎摘要，
+   不能当作可信 HTML。链接另外校验协议，`javascript:` 一律降级成纯文本。 */
+function mdInline(text) {
+  // 调用方已转义过；这里只处理标记，且只产出我们自己拼的标签
+  return text
+    .replace(/`([^`\n]+)`/g, (_, code) => '<code>' + code + "</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    // 标题里允许再嵌一层方括号：搜索结果标题常带站点标签，形如
+    // `[[蓝原] 更新公告](https://...)`。老写法 `[^\]]` 会在内层 `]` 处断掉，
+    // 整条链接就退化成正文 —— 信源点不动，用户只能自己复制 URL。
+    .replace(/\[((?:[^[\]\n]|\[[^\]\n]*\]){1,200})\]\((https?:\/\/[^\s)]+)\)/g,
+      (_, label, url) =>
+        '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' +
+        label + "</a>");
+}
+
+function mdToHtml(src) {
+  const safe = esc(String(src || "").replace(/\r\n/g, "\n"));
+  if (!safe.trim()) return "";
+  const out = [];
+  let list = null;          // "ul" / "ol" / null
+  let para = [];
+
+  const flushPara = () => {
+    if (para.length) {
+      out.push("<p>" + mdInline(para.join(" ")) + "</p>");
+      para = [];
+    }
+  };
+  const flushList = () => {
+    if (list) {
+      out.push("</" + list + ">");
+      list = null;
+    }
+  };
+  const openList = kind => {
+    if (list !== kind) {
+      flushList();
+      out.push("<" + kind + ">");
+      list = kind;
+    }
+  };
+
+  for (const raw of safe.split("\n")) {
+    const line = raw.trim();
+    if (!line) { flushPara(); flushList(); continue; }
+
+    const head = line.match(/^(#{1,4})\s+(.*)$/);
+    if (head) {
+      flushPara(); flushList();
+      // 层级压到 h3 以内：正文里出现 h1 会打乱整页的标题层次
+      const lv = Math.min(Math.max(head[1].length, 1) + 1, 3);
+      out.push("<h" + lv + ">" + mdInline(head[2]) + "</h" + lv + ">");
+      continue;
+    }
+    if (/^(-{3,}|\*{3,})$/.test(line)) {
+      flushPara(); flushList();
+      out.push("<hr>");
+      continue;
+    }
+    const bullet = line.match(/^[-*+]\s+(.*)$/);
+    if (bullet) { flushPara(); openList("ul"); out.push("<li>" + mdInline(bullet[1]) + "</li>"); continue; }
+    const num = line.match(/^\d+[.)]\s+(.*)$/);
+    if (num) { flushPara(); openList("ol"); out.push("<li>" + mdInline(num[1]) + "</li>"); continue; }
+
+    // 普通行：接在当前段落后面（中文段落里换行不该被当成新段）
+    flushList();
+    para.push(line);
+  }
+  flushPara(); flushList();
+  return out.join("");
+}
+
+/* 本次归因的消耗：token 数与按官方价目估算的费用。
+   用量全 0 有两种来路：计量功能上线前的历史报告，或上游/中转没返回 usage。
+   对用户这两者意义相同（这次没记到账），但必须说清而不是显示 0 元骗人。 */
+function aiUsageHtml(u) {
+  if (!u) return "";
+  const total = Number(u.total_tokens) || 0;
+  if (!total && !Number(u.cost_cny)) {
+    return '<div class="ai-usage"><span>本次消耗：<b>未记录</b></span>' +
+      '<span>（计量功能上线前的调用，或上游未返回用量）</span></div>';
+  }
+  const parts = [];
+  const pin = Number(u.prompt_tokens) || 0;
+  const pout = Number(u.completion_tokens) || 0;
+  const hit = Number(u.cached_tokens) || 0;
+  parts.push("<span>本次消耗 <b>" + fmtNum(total) + "</b> tokens</span>");
+  parts.push("<span>输入 <b>" + fmtNum(pin) + "</b>"
+    + (hit ? "（缓存命中 " + fmtNum(hit) + "）" : "") + "</span>");
+  parts.push("<span>输出 <b>" + fmtNum(pout) + "</b></span>");
+  parts.push('<span>费用 <b class="cost">' + fmtCost(u.cost_cny) + "</b></span>");
+  if (u.price_tier) {
+    parts.push('<span class="tier">' +
+      (u.price_tier === "peak" ? "高峰价" : "空闲价") + "</span>");
+  }
+  return '<div class="ai-usage">' + parts.join("") + "</div>";
+}
+
+/* 正文里的「参考信源」段要剥掉。
+   提示词改成三段后新报告不再写这段，但历史报告里有 —— 那份列表与下方
+   sources 区块内容重复，页面上就是一模一样的两份。只在结构化信源非空时
+   剥离：若接口没解析到任何信源，正文这段就是唯一线索，必须留着。 */
+function stripSourcesSection(md) {
+  const lines = String(md || "").split(/\r?\n/);
+  const out = [];
+  let skipping = false;
+  for (const line of lines) {
+    // 段名可能是 `## 参考信源`、`**参考来源**`、`参考信源：` 等写法。esc() 不动
+    // 方括号也不动 #/*，所以这里看到的与模型原文一致。
+    const head = line.match(
+      /^\s*(?:#{1,6}\s*)?(?:\*\*)?(参考信源|参考来源|信息来源|参考资料)(?:\*\*)?\s*[:：]?\s*$/);
+    if (head) { skipping = true; continue; }
+    // 遇到任何标题行（# 或整行加粗）就恢复收录 —— 只该吞掉信源那一段，
+    // 不能因为模型把信源段写在中间就把后半篇一起删掉。
+    if (skipping && /^\s*(#{1,6}\s+\S|\*\*[^*]+\*\*\s*$)/.test(line)) skipping = false;
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n").replace(/\s+$/, "");
+}
+
+/* 渲染一份归因报告：正文 + 信源列表 + 元信息。
+   详情页和雷达页模态框都用它，保证两处看到的排版与信源一致。 */
+function aiReportHtml(report, opts) {
+  const o = opts || {};
+  const meta = [];
+  if (report.model) meta.push(esc(report.model));
+  if (report.created_at) meta.push(esc(fmtShort(report.created_at)));
+  const srcs = (report.sources || []).filter(s => s && s.url);
+  const body = srcs.length ? stripSourcesSection(report.summary_md) : report.summary_md;
+  const srcHtml = srcs.length
+    ? '<div class="ai-srcs"><div class="lab">参考信源（' + srcs.length + "）</div><ol>" +
+      srcs.map(s =>
+        '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(s.title || s.url) + "</a>" +
+        (s.site ? '<span class="site">' + esc(s.site) + "</span>" : "") + "</li>").join("") +
+      "</ol></div>"
+    : "";
+  return '<div class="md">' + mdToHtml(body) + "</div>" + srcHtml +
+    aiUsageHtml(report.usage) +
+    (meta.length ? '<div class="ai-note">' + meta.join(" · ") + "</div>" : "");
+}
+
+/* 已分析游戏集合：雷达页要点亮「已分析」标记。
+   一次拿全集合而不是逐行请求 —— 雷达页一次几十行。
+   节流 30 秒：雷达页会因为切窗口/标记已读反复重绘，每次重绘都打一个请求
+   不划算，而「今天有没有报告」这件事在 30 秒内的变化无关紧要。 */
+const aiState = { explained: new Set(), at: 0 };
+
+async function loadExplained(force) {
+  const now = Date.now();
+  if (!force && now - aiState.at < 30000) return aiState.explained;
+  try {
+    const d = await getJSON("/api/ai/explained");
+    aiState.explained = new Set(d.games || []);
+    aiState.at = Date.now();
+    // 日期以后端为准：浏览器在别的时区时，本地算出来的「今天」会与库里的
+    // 自然日错开一天，标记就会全部点不亮。
+    aiState.day = d.day || null;
+  } catch (e) {
+    if (!aiState.explained) aiState.explained = new Set();
+  }
+  return aiState.explained;
+}
+
+/* 生成/读取一份归因。force=true 时无视当日缓存重新联网检索。
+   抛出的 Error 的 message 已是可展示文案（后端把 400/502 的 detail 透传出来）。 */
+async function aiExplain(gameName, force) {
+  return getJSON("/api/ai/explain/" + encodeURIComponent(gameName), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ force: !!force }),
+  });
+}
+
+/* ---------------- 详情页情报卡 ---------------- */
+
+function aiCardHtml() {
+  return '<div class="ai-card" id="aiCard">' +
+    '<div class="ai-head"><div class="t">✨ AI <b>游戏背景与异动归因</b></div>' +
+      '<div class="m" id="aiCardMeta"></div></div>' +
+    '<div class="ai-body" id="aiCardBody">' +
+      '<div class="ai-empty">正在检查今日是否有归因报告…</div>' +
+    "</div></div>";
+}
+
+/* 详情页挂载：先静默探缓存（GET，不花钱），有就展开，没有就摆按钮。
+   绝不在页面加载时自动 POST —— 那是按次计费的调用，必须由用户点击触发。 */
+async function mountAiCard(gameName) {
+  const body = document.getElementById("aiCardBody");
+  const meta = document.getElementById("aiCardMeta");
+  if (!body) return;   // 页面已切走
+
+  let info = null;
+  try {
+    info = await getJSON("/api/ai/explain/" + encodeURIComponent(gameName));
+  } catch (e) {
+    body.innerHTML = '<div class="ai-empty">读取归因状态失败：' + esc(e.message) + "</div>";
+    return;
+  }
+  if (!body.isConnected) return;
+
+  if (info.cached && info.report) {
+    body.innerHTML = aiReportHtml(info.report);
+    meta.innerHTML = "";
+    meta.appendChild(aiRegenBtn(gameName, true));
+    return;
+  }
+
+  body.innerHTML =
+    '<div class="ai-empty">这块数据能回答「<b>它这两天为什么突然涨/掉</b>」：' +
+      "结合近 7 日异动轨迹、三平台直播间标题，联网检索它的版本更新、联动、开服等公开动向。" +
+      '<div class="why">按自然日缓存：同一款游戏当天只检索一次，重复点击不再计费。' +
+      "只有你按下按钮才会调用，定时采集不会碰它。</div>" +
+    "</div>" +
+    '<div class="ai-actions"><button class="btn ai" id="aiGen">✨ 联网检索异动原因</button></div>' +
+    '<div class="ai-note" id="aiNote"></div>';
+  const btn = document.getElementById("aiGen");
+  if (btn) btn.addEventListener("click", () => runAiGen(gameName, btn, false));
+}
+
+/* 详情页的「重新检索」小按钮：换掉缓存里的那份。 */
+function aiRegenBtn(gameName, small) {
+  const b = document.createElement("button");
+  b.className = "btn" + (small ? " mini" : "");
+  b.textContent = "重新检索";
+  b.title = "无视当日缓存，重新联网检索一次（会消耗一次调用）";
+  b.addEventListener("click", () => runAiGen(gameName, b, true));
+  return b;
+}
+
+async function runAiGen(gameName, btn, force) {
+  const body = document.getElementById("aiCardBody");
+  const meta = document.getElementById("aiCardMeta");
+  if (!body) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="ai-spin"></span>检索中…'; }
+  const note = document.getElementById("aiNote");
+  if (note) { note.className = "ai-note"; note.textContent = "正在联网检索，通常 15~40 秒…"; }
+
+  try {
+    const report = await aiExplain(gameName, force);
+    if (body.isConnected) {
+      body.innerHTML = aiReportHtml(report);
+      if (meta) { meta.innerHTML = ""; meta.appendChild(aiRegenBtn(gameName, true)); }
+      toast("归因已生成");
+      await loadExplained(true);
+    }
+  } catch (err) {
+    if (!body.isConnected) return;
+    // 已有报告时不要把正文冲掉：只在下方追加一条错误提示
+    const hasReport = !!body.querySelector(".md");
+    const box = document.getElementById("aiNote");
+    if (hasReport && box) {
+      box.className = "ai-note err";
+      box.textContent = "重新检索失败：" + err.message;
+    } else {
+      body.innerHTML = '<div class="ai-empty">' + esc(err.message) + "</div>" +
+        '<div class="ai-actions"><button class="btn ai" id="aiGen2">✨ 再试一次</button>' +
+        '<button class="btn" id="aiCfg">去填 API Key</button></div>' +
+        '<div class="ai-note" id="aiNote"></div>';
+      const again = document.getElementById("aiGen2");
+      if (again) again.addEventListener("click", () => runAiGen(gameName, again, force));
+      const cfg = document.getElementById("aiCfg");
+      if (cfg) cfg.addEventListener("click", () => openSettings("ai"));
+    }
+    if (btn) { btn.disabled = false; btn.innerHTML = old; }
+  }
+}
+
+/* ---------------- 雷达页归因模态框 ---------------- */
+
+let aiModalGame = null;
+
+function aiModalOpen(gameName) {
+  aiModalGame = gameName;
+  document.getElementById("aiTitle").textContent = "AI 异动归因";
+  document.getElementById("aiSub").textContent = gameName;
+  const body = document.getElementById("aiModalBody");
+  body.innerHTML = '<div class="ai-empty">正在检查今日是否有归因报告…</div>';
+  document.getElementById("aiMask").classList.add("show");
+  aiModalLoad(gameName);
+}
+
+function aiModalClose() {
+  document.getElementById("aiMask").classList.remove("show");
+  aiModalGame = null;
+}
+
+async function aiModalLoad(gameName) {
+  const body = document.getElementById("aiModalBody");
+  let info = null;
+  try {
+    info = await getJSON("/api/ai/explain/" + encodeURIComponent(gameName));
+  } catch (e) {
+    body.innerHTML = '<div class="ai-empty">读取失败：' + esc(e.message) + "</div>";
+    return;
+  }
+  if (aiModalGame !== gameName) return;   // 期间用户又点了别的游戏
+
+  if (info.cached && info.report) {
+    body.innerHTML = aiReportHtml(info.report);
+    const bar = document.createElement("div");
+    bar.className = "ai-actions";
+    const regen = aiRegenBtnModal(gameName);
+    const go = document.createElement("a");
+    go.className = "btn mini";
+    go.textContent = "打开完整档案 →";
+    go.href = "#/game/" + encodeURIComponent(gameName);
+    go.addEventListener("click", () => aiModalClose());
+    bar.appendChild(regen);
+    bar.appendChild(go);
+    body.appendChild(bar);
+    return;
+  }
+
+  body.innerHTML =
+    '<div class="ai-empty">这款游戏今天还没有生成归因报告。' +
+      '<div class="why">点击后约 15~40 秒，会结合它的异动轨迹与直播间标题联网检索原因。' +
+      "结果按自然日缓存，同一款游戏当天只调一次。</div></div>" +
+    '<div class="ai-actions"><button class="btn ai" id="aiModalGen">' +
+      "✨ 联网检索异动原因</button></div>" +
+    '<div class="ai-note" id="aiModalNote"></div>';
+  const btn = document.getElementById("aiModalGen");
+  if (btn) btn.addEventListener("click", () => aiModalRun(gameName, btn, false));
+}
+
+function aiRegenBtnModal(gameName) {
+  const b = document.createElement("button");
+  b.className = "btn mini";
+  b.textContent = "重新检索";
+  b.title = "无视当日缓存重新联网检索（会消耗一次调用）";
+  b.addEventListener("click", () => aiModalRun(gameName, b, true));
+  return b;
+}
+
+async function aiModalRun(gameName, btn, force) {
+  const body = document.getElementById("aiModalBody");
+  const note = document.getElementById("aiModalNote");
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="ai-spin"></span>检索中…';
+  if (note) { note.className = "ai-note"; note.textContent = "正在联网检索，通常 15~40 秒…"; }
+  try {
+    const report = await aiExplain(gameName, force);
+    if (aiModalGame !== gameName) return;
+    body.innerHTML = aiReportHtml(report);
+    const bar = document.createElement("div");
+    bar.className = "ai-actions";
+    bar.appendChild(aiRegenBtnModal(gameName));
+    const go = document.createElement("a");
+    go.className = "btn mini";
+    go.textContent = "打开完整档案 →";
+    go.href = "#/game/" + encodeURIComponent(gameName);
+    go.addEventListener("click", () => aiModalClose());
+    bar.appendChild(go);
+    body.appendChild(bar);
+    toast("归因已生成");
+    await loadExplained(true);
+    markRadarAiButtons();
+  } catch (err) {
+    if (aiModalGame !== gameName) return;
+    if (body.querySelector(".md")) {
+      const box = document.createElement("div");
+      box.className = "ai-note err";
+      box.textContent = "重新检索失败：" + err.message;
+      body.appendChild(box);
+    } else {
+      body.innerHTML = '<div class="ai-empty">' + esc(err.message) + "</div>" +
+        '<div class="ai-actions"><button class="btn ai" id="aiModalRetry">✨ 再试一次</button>' +
+        '<button class="btn" id="aiModalCfg">去填 API Key</button></div>' +
+        '<div class="ai-note" id="aiModalNote"></div>';
+      const re = document.getElementById("aiModalRetry");
+      if (re) re.addEventListener("click", () => aiModalRun(gameName, re, force));
+      const cfg = document.getElementById("aiModalCfg");
+      if (cfg) cfg.addEventListener("click", () => { aiModalClose(); openSettings("ai"); });
+    }
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+/* 雷达页重绘后重新标记「已分析」状态（重绘会丢掉 class） */
+function markRadarAiButtons() {
+  document.querySelectorAll("button.mvr-ai[data-ai]").forEach(b => {
+    const done = aiState.explained.has(b.dataset.ai);
+    b.classList.toggle("done", done);
+    b.title = done ? "今天已有归因报告，点击查看" : "联网检索这款游戏的异动原因";
+  });
+}
+
+document.getElementById("aiClose").addEventListener("click", aiModalClose);
+document.getElementById("aiMask").addEventListener("click", e => {
+  if (e.target.id === "aiMask") aiModalClose();
+});
+// 两个模态框都吃 Esc：先关更上层的归因框，避免一次按键关掉两个
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (document.getElementById("aiMask").classList.contains("show")) aiModalClose();
+});
+
+/* 雷达表格里的「✨ 归因」按钮：事件委托到 #view。
+   表格每次重绘都换掉 DOM，逐个绑定必然漏掉重绘后的新按钮。 */
+document.getElementById("view").addEventListener("click", e => {
+  const btn = e.target.closest("button.mvr-ai[data-ai]");
+  if (!btn) return;
+  e.preventDefault();
+  aiModalOpen(btn.dataset.ai);
+});
+
+/* ============================================================ 采集设置 */
+
+const sch = {
+  enabled: false,
+  mode: "daily",
+  times: [],
+  interval_hours: 6,
+};
+
+function schRenderChips() {
+  const box = document.getElementById("schChips");
+  if (!sch.times.length) {
+    box.innerHTML = '<span style="font-size:12px;color:var(--dim2)">' +
+      "还没有时刻，至少加一个" + "</span>";
+    return;
+  }
+  box.innerHTML = sch.times.map(t =>
+    '<span class="chip">' + esc(t) +
+    '<button data-del="' + esc(t) + '" title="删除">×</button></span>').join("");
+}
+
+function schRenderMode() {
+  document.querySelectorAll("#schMode .pill").forEach(p => {
+    p.classList.toggle("active", p.dataset.mode === sch.mode);
+  });
+  const daily = sch.mode === "daily";
+  document.getElementById("schTimesFld").style.display = daily ? "" : "none";
+  document.getElementById("schIntervalFld").style.display = daily ? "none" : "";
+  document.getElementById("schModeDesc").textContent = daily
+    ? "每天在指定时刻采集。时段固定，跨天对比最可靠 —— 推荐。"
+    : "按固定间隔采集。想快速攒样本时用，但采样时段会逐日漂移。";
+}
+
+function schRenderState(data) {
+  const next = document.getElementById("schNext");
+  const last = document.getElementById("schLast");
+  const cfg = (data && data.config) || sch;
+
+  if (!cfg.enabled) {
+    next.className = "nextbox warn";
+    next.innerHTML = "自动采集<b>未启用</b> · 只有手动点「立即手动采集」才会抓数据";
+  } else if (data && data.next_run_display) {
+    next.className = "nextbox";
+    next.innerHTML = "下次自动采集：<b>" + esc(data.next_run_display) + "</b>";
+  } else {
+    next.className = "nextbox warn";
+    next.innerHTML = "已启用但<b>算不出下次时刻</b> —— 请检查采集时刻是否为空";
+  }
+
+  const lr = cfg.last_result;
+  if (lr && lr.at) {
+    const ok = lr.ok === true ? "成功" : (lr.ok === false ? "跳过/失败" : "已触发");
+    last.innerHTML = "上次自动采集：<b>" + esc(fmtShort(lr.at)) + "</b> · " +
+      esc(ok) + (lr.error ? "（" + esc(lr.error) + "）" : "") +
+      (cfg.last_fired ? " · 计费档位 <b>" + esc(cfg.last_fired) + "</b>" : "");
+  } else {
+    last.textContent = "还没有自动采集记录。";
+  }
+}
+
+function schFillForm(data) {
+  const cfg = (data && data.config) || {};
+  sch.enabled = !!cfg.enabled;
+  sch.mode = cfg.mode || "daily";
+  sch.times = (cfg.times || []).slice();
+  sch.interval_hours = cfg.interval_hours || 6;
+  document.getElementById("schEnabled").checked = sch.enabled;
+  document.getElementById("schInterval").value = sch.interval_hours;
+  // 输入框不再预填 21:00（那正好是默认时刻之一，看起来像「重复了一条」）。
+  // 改成预填一个**当前没被占用**的整点，用户点「添加」就不会撞已有时刻。
+  document.getElementById("schTimeInput").value = schFreeTime();
+  schRenderChips();
+  schRenderMode();
+  schRenderState(data);
+}
+
+/* 找一个不在 sch.times 里的整点，优先挑白天/晚间等有意义的时段。 */
+function schFreeTime() {
+  const prefer = ["10:00", "15:00", "23:00", "06:00", "08:00", "20:00"];
+  const free = prefer.find(t => sch.times.indexOf(t) < 0);
+  if (free) return free;
+  for (let h = 0; h < 24; h++) {
+    const t = String(h).padStart(2, "0") + ":00";
+    if (sch.times.indexOf(t) < 0) return t;
+  }
+  return "00:00";   // 全 24 小时都被占了，只能给个已存在的值，添加时会提示重复
+}
+
+function schOpen() {
+  openSettings("schedule");
+}
+
+/* 打开系统设置并定位到某个标签页。`pane` 取 "schedule" | "ai"。
+   归因卡在没填 Key 时会直接调这里，让用户少点两下 —— 报错本身已经把
+   该做什么说清楚了，不该再让他自己去找那个齿轮。 */
+function openSettings(pane) {
+  document.getElementById("scheduleMask").classList.add("show");
+  document.getElementById("schHint").textContent = "";
+  schSwitchPane(pane === "ai" ? "ai" : "schedule");
+  getJSON("/api/schedule").then(d => {
+    schFillForm(d);
+  }).catch(err => {
+    document.getElementById("schHint").textContent = "读取失败：" + err.message;
+  });
+  aiFillForm();
+}
+
+function schSwitchPane(pane) {
+  document.querySelectorAll("#schTab button").forEach(b => {
+    b.classList.toggle("on", b.dataset.pane === pane);
+  });
+  document.getElementById("paneSchedule").classList.toggle("hide", pane !== "schedule");
+  document.getElementById("paneAI").classList.toggle("hide", pane !== "ai");
+  // 采集设置有自己的「下次何时采」预览，AI 页不需要；保存按钮两页共用
+  document.getElementById("schSave").textContent =
+    pane === "ai" ? "保存 AI 设置" : "保存设置";
+}
+
+document.querySelectorAll("#schTab button").forEach(b => {
+  b.addEventListener("click", () => schSwitchPane(b.dataset.pane));
+});
+
+/* ---------------- AI 配置读写 ---------------- */
+
+/* 提示词字数提示：让用户随时看到「这段有多长」，因为长度直接等于每次
+   调用的输入 token。留空即用内置那份，明确标注出来免得以为坏了。 */
+let aiPmtLimit = 6000;
+
+function aiPmtMeta(which) {
+  const isSys = which === "sys";
+  const el = document.getElementById(isSys ? "aiSystemPrompt" : "aiStructureHint");
+  const meta = document.getElementById(isSys ? "aiPmtMetaSys" : "aiPmtMetaSt");
+  if (!el || !meta) return;
+  const n = (el.value || "").length;
+  if (!n) {
+    meta.textContent = "留空 = 使用内置提示词";
+    meta.style.color = "";
+    return;
+  }
+  meta.textContent = n + " / " + aiPmtLimit + " 字符";
+  meta.style.color = n > aiPmtLimit ? "var(--down)" : "";
+}
+
+/* 恢复默认 = 清空输入框（后端把空字符串当作「用内置那份」）。
+   点一次清空并立刻把内置原文填进去给用户看，比清成空白更有用 ——
+   用户想改的时候通常是从原文改起。 */
+function aiPmtReset(which) {
+  const isSys = which === "sys";
+  const el = document.getElementById(isSys ? "aiSystemPrompt" : "aiStructureHint");
+  if (!el) return;
+  el.value = isSys ? (aiDefaultPrompt.sys || "") : (aiDefaultPrompt.st || "");
+  aiPmtMeta(which);
+  document.getElementById("schHint").textContent = "已填入内置提示词，点保存后生效";
+}
+
+const aiDefaultPrompt = { sys: "", st: "" };
+
+/* 完整提示词预览：拿「当前输入框里的草稿」拼一遍给用户看。
+   用草稿而不是已保存配置 —— 改完还没保存就想看效果是最常见的用法。
+   数据段是后端用示例数据拼的，这里只负责原样转义展示。 */
+async function aiPmtPreviewToggle() {
+  const box = document.getElementById("aiPmtPreviewBox");
+  const btn = document.getElementById("aiPmtPreview");
+  if (!box) return;
+  if (!box.classList.contains("hide")) {
+    box.classList.add("hide");
+    btn.textContent = "查看实际发给模型的内容";
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "拼装中…";
+  try {
+    const d = await getJSON("/api/ai/prompt/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_prompt: document.getElementById("aiSystemPrompt").value,
+        structure_hint: document.getElementById("aiStructureHint").value,
+      }),
+    });
+    box.innerHTML = (d.messages || []).map((m, i) =>
+      '<div class="seg"><div class="hd"><b>' +
+      (m.role === "system" ? "system" : "user") + "</b><span>· " +
+      esc(m.source || "") + "</span><span>· " + (m.content || "").length +
+      " 字符</span></div><pre>" + esc(m.content || "") + "</pre></div>").join("");
+    box.classList.remove("hide");
+    btn.textContent = "收起预览";
+  } catch (err) {
+    box.innerHTML = '<div class="seg"><pre>拼装失败：' + esc(err.message) + "</pre></div>";
+    box.classList.remove("hide");
+    btn.textContent = "收起预览";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("aiPmtPreview")
+  .addEventListener("click", aiPmtPreviewToggle);
+
+function aiFillForm() {
+  const box = document.getElementById("aiState");
+  box.className = "nextbox warn";
+  box.innerHTML = "读取配置中…";
+  getJSON("/api/ai/config").then(cfg => {
+    // Key 回填的是掩码（sk-****1234）。保存原样回传时后端会识别星号并保留真 Key。
+    document.getElementById("aiKey").value = cfg.api_key || "";
+    document.getElementById("aiBase").value = cfg.base_url || "";
+    document.getElementById("aiModel").value = cfg.model || "";
+    document.getElementById("aiWebSearch").checked = !!cfg.enable_web_search;
+    // 提示词：配置里存的是「用户写的」，空则代表用内置。输入框里显示的
+    // 也是用户写的（空就空着），内置原文留着一键恢复时用。
+    aiDefaultPrompt.sys = cfg.default_system_prompt || "";
+    aiDefaultPrompt.st = cfg.default_structure_hint || "";
+    aiPmtLimit = cfg.prompt_max_chars || 6000;
+    document.getElementById("aiSystemPrompt").value = cfg.system_prompt || "";
+    document.getElementById("aiStructureHint").value = cfg.structure_hint || "";
+    aiPmtMeta("sys");
+    aiPmtMeta("st");
+    if (cfg.has_key) {
+      box.className = "nextbox";
+      box.innerHTML = "已配置 API Key：<b>" + esc(cfg.api_key) + "</b> · 模型 <b>" +
+        esc(cfg.model) + "</b>" + (cfg.enable_web_search
+          ? " · 已开启联网搜索" : " · <b>已关闭</b>联网搜索");
+    } else {
+      box.className = "nextbox warn";
+      box.innerHTML = "还没有配置 API Key —— 「联网检索」会提示先去填写。";
+    }
+  }).catch(err => {
+    box.className = "nextbox warn";
+    box.innerHTML = "读取失败：" + esc(err.message);
+  });
+  aiLoadBill();
+}
+
+/* 累计账单：来自 ai_usage 流水（每次真实调用一行），不是对报告求和。 */
+function aiLoadBill() {
+  const note = document.getElementById("billNote");
+  getJSON("/api/ai/usage").then(d => {
+    const t = d.total || {};
+    document.getElementById("billCost").innerHTML =
+      fmtCost(t.cost_cny) + "<small>≈</small>";
+    document.getElementById("billTok").innerHTML =
+      fmtNum(t.total_tokens || 0) + "<small>tokens</small>";
+    document.getElementById("billCalls").innerHTML =
+      String(t.calls || 0) + "<small>次</small>";
+    const parts = [];
+    if (t.calls) {
+      parts.push("今日 " + fmtCostTiny((d.today || {}).cost_cny) + " · " +
+        fmtNum((d.today || {}).total_tokens || 0) + " tokens");
+      if (d.by_model && d.by_model.length > 1) {
+        parts.push(d.by_model.map(m => esc(m.model) + " " + fmtNum(m.total_tokens))
+          .join(" · "));
+      }
+      parts.push("按官方价目表估算，以 DeepSeek 账单为准");
+    } else {
+      parts.push("还没有调用记录 —— 点过「联网检索」后这里才会有账。");
+    }
+    note.innerHTML = parts.join("<br>");
+  }).catch(err => {
+    note.textContent = "读取用量失败：" + err.message;
+  });
+}
+
+async function aiSaveConfig() {
+  const hint = document.getElementById("schHint");
+  hint.textContent = "保存中…";
+  try {
+    const cfg = await getJSON("/api/ai/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: document.getElementById("aiKey").value.trim(),
+        base_url: document.getElementById("aiBase").value.trim(),
+        model: document.getElementById("aiModel").value.trim(),
+        enable_web_search: document.getElementById("aiWebSearch").checked,
+        system_prompt: document.getElementById("aiSystemPrompt").value,
+        structure_hint: document.getElementById("aiStructureHint").value,
+      }),
+    });
+    document.getElementById("aiKey").value = cfg.api_key || "";
+    // 保存后空值仍显示为空（代表用内置），不要回填成内置原文 ——
+    // 那会让「留空用默认」和「把默认抄一份存起来」看起来一样，以后
+    // 官方改内置提示词时，抄下副本的用户就永远收不到更新了。
+    document.getElementById("aiSystemPrompt").value = cfg.system_prompt || "";
+    document.getElementById("aiStructureHint").value = cfg.structure_hint || "";
+    aiPmtMeta("sys");
+    aiPmtMeta("st");
+    hint.textContent = "AI 设置已保存";
+    toast(cfg.has_key ? "AI 设置已保存" : "已保存，但还没填 API Key");
+  } catch (err) {
+    hint.textContent = "保存失败：" + err.message;
+  }
+}
+
+function schClose() {
+  document.getElementById("scheduleMask").classList.remove("show");
+}
+
+/* 提示词输入框：实时字数 + 恢复默认。
+   字数要实时看 —— 它直接等于每次调用的输入 token，写完 5000 字才发现
+   超限会很恼火。 */
+document.getElementById("aiSystemPrompt").addEventListener("input", () => aiPmtMeta("sys"));
+document.getElementById("aiStructureHint").addEventListener("input", () => aiPmtMeta("st"));
+document.getElementById("aiPmtResetSys").addEventListener("click", () => aiPmtReset("sys"));
+document.getElementById("aiPmtResetSt").addEventListener("click", () => aiPmtReset("st"));
+
+document.getElementById("scheduleBtn").addEventListener("click", schOpen);
+document.getElementById("schClose").addEventListener("click", schClose);
+document.getElementById("schCancel").addEventListener("click", schClose);
+document.getElementById("scheduleMask").addEventListener("click", e => {
+  if (e.target.id === "scheduleMask") schClose();
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  // 归因模态框开在设置框之上时，一次 Esc 只关最上面那层（归因框的监听
+  // 在 AI 段已处理），这里不能再顺手把设置框也关掉。
+  if (document.getElementById("aiMask").classList.contains("show")) return;
+  if (document.getElementById("scheduleMask").classList.contains("show")) schClose();
+});
+
+document.getElementById("schEnabled").addEventListener("change", e => {
+  sch.enabled = e.target.checked;
+});
+
+document.querySelectorAll("#schMode .pill").forEach(p => {
+  p.addEventListener("click", () => {
+    sch.mode = p.dataset.mode;
+    schRenderMode();
+  });
+});
+
+document.getElementById("schAddTime").addEventListener("click", () => {
+  const input = document.getElementById("schTimeInput");
+  const val = (input.value || "").trim();
+  if (!/^\d{2}:\d{2}$/.test(val)) {
+    document.getElementById("schHint").textContent = "时刻格式应为 HH:MM";
+    return;
+  }
+  if (sch.times.indexOf(val) >= 0) {
+    document.getElementById("schHint").textContent = val + " 已在列表里";
+    return;
+  }
+  sch.times.push(val);
+  sch.times.sort();
+  schRenderChips();
+  document.getElementById("schHint").textContent = "";
+  schPreview();
+});
+
+document.getElementById("schChips").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-del]");
+  if (!btn) return;
+  const t = btn.dataset.del;
+  if (sch.times.length <= 1) {
+    document.getElementById("schHint").textContent = "至少保留一个时刻";
+    return;
+  }
+  sch.times = sch.times.filter(x => x !== t);
+  schRenderChips();
+  schPreview();
+});
+
+document.getElementById("schInterval").addEventListener("change", schPreview);
+
+/* 改时刻时即时预览「下次何时采」，不用保存也能看到效果 */
+function schPreview() {
+  const body = { mode: sch.mode, times: sch.times, interval_hours: sch.interval_hours };
+  fetch("/api/schedule/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then(r => r.json()).then(d => {
+    const box = document.getElementById("schNext");
+    if (d.next_run_display) {
+      box.className = "nextbox";
+      box.innerHTML = "按当前设置，下次采集：<b>" + esc(d.next_run_display) + "</b>";
+    }
+  }).catch(() => {});
+}
+
+document.getElementById("schSave").addEventListener("click", async () => {
+  const hint = document.getElementById("schHint");
+  const btn = document.getElementById("schSave");
+  // 两页共用一个保存按钮：按当前可见的标签页决定保存哪一份配置。
+  // 分成两个按钮会让 modal-foot 挤成三四个钮，且用户容易点错。
+  const onAi = !document.getElementById("paneAI").classList.contains("hide");
+  if (onAi) {
+    btn.disabled = true;
+    await aiSaveConfig();
+    btn.disabled = false;
+    return;
+  }
+  btn.disabled = true;
+  hint.textContent = "保存中…";
+  try {
+    const data = await getJSON("/api/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: sch.enabled,
+        mode: sch.mode,
+        times: sch.times,
+        interval_hours: Number(document.getElementById("schInterval").value) || 6,
+      }),
+    });
+    // 服务端会洗一遍非法值，回填它算出的结果，避免界面与真实配置不一致
+    schFillForm(data);
+    if (data.ignored && data.ignored.length) {
+      hint.textContent = data.note || "部分字段无效";
+      toast(data.note || "部分设置无效已忽略");
+    } else {
+      hint.textContent = "已保存";
+      toast(data.config.enabled
+        ? "已启用自动采集" + (data.next_run_display ? "，下次 " + data.next_run_display : "")
+        : "已关闭自动采集");
+      setTimeout(schClose, 700);
+    }
+  } catch (err) {
+    hint.textContent = "保存失败：" + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ============================================================ 启动 */
+
+window.addEventListener("hashchange", render);
+window.addEventListener("resize", () => {
+  redrawAllCharts();
+});
+// 在雷达页直接关标签/刷新时不会有 hashchange，待提交的游标会丢 —— 下次
+// 打开又把同一批异动当成新的再提示一遍。pagehide 比 unload 可靠（移动端
+// 和 bfcache 都会走它），且写 localStorage 是同步的，能在这里安全落盘。
+window.addEventListener("pagehide", flushRadarSeen);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushRadarSeen();
+});
+
+if (!location.hash) location.replace("#/ranking");
+render();
+getJSON("/api/collect/status").then(s => {
+  if (s.running) { setCollectBusy(true, "采集中…"); pollCollect(); }
+}).catch(() => {});
+</script>
+</body>
+</html>

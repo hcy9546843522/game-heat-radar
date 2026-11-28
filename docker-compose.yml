@@ -1,0 +1,23 @@
+services:
+  game-heat-radar:
+    container_name: game-heat-radar
+    build:
+      # 本仓库根目录就是构建上下文（Dockerfile 在同一层）
+      context: .
+    image: game-heat-radar:local
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      # 数据全部落在宿主机 ./data：容器重建/升级不丢历史样本，也方便直接备份 radar.db
+      - ./data:/app/data
+    ports:
+      - '8765:8765'
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8765/api/collect/status').read()"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    # 采集是串行低频请求，正常不到 200MB；给个上限避免异常时吃满小主机
+    mem_limit: 512m

@@ -1,0 +1,8 @@
+# 统一按 LF 存入仓库：项目跑在 Linux 容器里，CRLF 会污染 Dockerfile 与 .py
+* text=auto eol=lf
+
+# 二进制文件不做行尾转换
+*.db binary
+*.png binary
+*.jpg binary
+*.ico binary
